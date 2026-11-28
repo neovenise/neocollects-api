@@ -41,6 +41,7 @@ services:
       S3_BUCKET: ${S3_BUCKET:-images}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      TCGDEX_LANGUAGES: ${TCGDEX_LANGUAGES:-fr,en,ja}
     networks:
       - default   # outbound access (catalog and picture sources)
       - backend   # the database and the image storage
