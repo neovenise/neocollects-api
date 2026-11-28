@@ -13,5 +13,8 @@ server {
         # Object keys contain a hash of their content: a key never changes meaning, so browsers may keep it forever.
         proxy_hide_header Cache-Control;
         add_header Cache-Control "public, max-age=31536000, immutable" always;
+        # The images are public. The web app (PWA) draws the foil with WebGL and reads the card colours through a canvas:
+        # a browser only allows that on a cross-origin image when the server says so.
+        add_header Access-Control-Allow-Origin "*" always;
     }
 }

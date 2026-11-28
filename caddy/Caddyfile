@@ -8,6 +8,9 @@
 	@write not method GET HEAD
 	respond @write 405
 
+	# Public images: the web app (PWA) reads them with WebGL and canvas, which a browser only allows with this header.
+	header Access-Control-Allow-Origin "*"
+
 	reverse_proxy 127.0.0.1:3902 {
 		header_up Host {$S3_BUCKET:images}.web.garage
 	}
