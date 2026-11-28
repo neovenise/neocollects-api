@@ -22,6 +22,12 @@ var conditions = map[string]bool{
 	"mint": true, "nearMint": true, "excellent": true, "good": true, "lightPlayed": true, "played": true, "poor": true,
 }
 
+// Printed card languages, also listed by the database constraint.
+var languages = map[string]bool{
+	"FR": true, "EN": true, "DE": true, "ES": true, "IT": true, "PT": true,
+	"JA": true, "KO": true, "ZH-TW": true, "ZH-CN": true, "TH": true, "ID": true,
+}
+
 type Handler struct {
 	repo   *Repository
 	logger *slog.Logger
@@ -186,8 +192,8 @@ func validCondition(c *gin.Context, s string) bool {
 }
 
 func validLanguage(c *gin.Context, s string) bool {
-	if len(s) != 2 || s[0] < 'A' || s[0] > 'Z' || s[1] < 'A' || s[1] > 'Z' {
-		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_language", "language must be two letters, like FR")
+	if !languages[s] {
+		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_language", "language must be FR, EN, DE, ES, IT, PT, JA, KO, ZH-TW, ZH-CN, TH or ID")
 		return false
 	}
 	return true

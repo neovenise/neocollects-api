@@ -49,6 +49,8 @@ func TestAddingValidatesWhatItIsGiven(t *testing.T) {
 		{"no condition", `{"cardId":"` + alpha + `","language":"FR"}`, 422, "invalid_condition"},
 		{"language", body(alpha, "mint", "FRA", 1), 422, "invalid_language"},
 		{"language digits", body(alpha, "mint", "F1", 1), 422, "invalid_language"},
+		{"unlisted language", body(alpha, "mint", "XX", 1), 422, "invalid_language"},
+		{"chinese without a script", body(alpha, "mint", "ZH", 1), 422, "invalid_language"},
 		{"quantity zero", body(alpha, "mint", "FR", 0), 422, "invalid_quantity"},
 		{"quantity negative", body(alpha, "mint", "FR", -3), 422, "invalid_quantity"},
 		{"quantity huge", body(alpha, "mint", "FR", MaxQuantity+1), 422, "invalid_quantity"},
@@ -61,6 +63,16 @@ func TestAddingValidatesWhatItIsGiven(t *testing.T) {
 	}
 	if rec := a.call(a.ann, "GET", "/v1/me/collection/summary", ""); decodeObject(t, rec)["totalQuantity"] != float64(0) {
 		t.Error("a refused request must add nothing")
+	}
+}
+
+func TestEveryListedLanguageIsStored(t *testing.T) {
+	a := newAPI(t)
+	for language := range languages {
+		rec := a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", strings.ToLower(language), 1))
+		if rec.Code != http.StatusCreated || decodeObject(t, rec)["language"] != language {
+			t.Fatalf("%s: %d %s", language, rec.Code, rec.Body.String())
+		}
 	}
 }
 
