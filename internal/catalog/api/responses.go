@@ -12,14 +12,8 @@ type blockJSON struct {
 }
 
 type regionJSON struct {
-	Code      string         `json:"code"`
-	Name      string         `json:"name"`
-	Languages []languageJSON `json:"languages"`
-}
-
-type languageJSON struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
+	Code      string   `json:"code"`
+	Languages []string `json:"languages"`
 }
 
 type setJSON struct {

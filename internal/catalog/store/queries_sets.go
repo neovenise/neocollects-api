@@ -11,9 +11,9 @@ import (
 // Regions lists the regions and their languages.
 func (q *Queries) Regions(ctx context.Context) ([]catalog.RegionRow, error) {
 	rows, err := q.db.Query(ctx, `
-		SELECT r.code, r.name, l.code, l.name
+		SELECT r.code, array_agg(l.code ORDER BY l.position)
 		FROM regions r JOIN languages l ON l.region_code = r.code
-		ORDER BY r.position, l.position`)
+		GROUP BY r.code ORDER BY r.position`)
 	if err != nil {
 		return nil, wrap("list regions", err)
 	}
@@ -22,15 +22,10 @@ func (q *Queries) Regions(ctx context.Context) ([]catalog.RegionRow, error) {
 	regions := []catalog.RegionRow{}
 	for rows.Next() {
 		var r catalog.RegionRow
-		var l catalog.LanguageRow
-		if err := rows.Scan(&r.Code, &r.Name, &l.Code, &l.Name); err != nil {
+		if err := rows.Scan(&r.Code, &r.Languages); err != nil {
 			return nil, wrap("scan region", err)
 		}
-		if len(regions) == 0 || regions[len(regions)-1].Code != r.Code {
-			regions = append(regions, r)
-		}
-		last := &regions[len(regions)-1]
-		last.Languages = append(last.Languages, l)
+		regions = append(regions, r)
 	}
 	return regions, wrap("list regions", rows.Err())
 }

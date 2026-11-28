@@ -28,11 +28,5 @@ func (v View) ListedRegion() string {
 
 type RegionRow struct {
 	Code      string
-	Name      string
-	Languages []LanguageRow
-}
-
-type LanguageRow struct {
-	Code string
-	Name string
+	Languages []string
 }

@@ -1,33 +1,20 @@
 -- Cards are printed for three regions, each with its own sets; a region has one or more languages.
+-- Codes only: each application names them in its user's language. position orders the lists.
 CREATE TABLE regions (
     code     TEXT PRIMARY KEY,
-    name     TEXT NOT NULL,
     position INT  NOT NULL
 );
-INSERT INTO regions (code, name, position) VALUES
-    ('intl', 'International', 1),
-    ('asia', 'Japon et Asie', 2),
-    ('cn', 'Chine continentale', 3);
+INSERT INTO regions (code, position) VALUES ('intl', 1), ('asia', 2), ('cn', 3);
 
 CREATE TABLE languages (
     code        TEXT PRIMARY KEY,
     region_code TEXT NOT NULL REFERENCES regions (code),
-    name        TEXT NOT NULL,
     position    INT  NOT NULL
 );
-INSERT INTO languages (code, region_code, name, position) VALUES
-    ('FR', 'intl', 'Français', 1),
-    ('EN', 'intl', 'Anglais', 2),
-    ('DE', 'intl', 'Allemand', 3),
-    ('ES', 'intl', 'Espagnol', 4),
-    ('IT', 'intl', 'Italien', 5),
-    ('PT', 'intl', 'Portugais', 6),
-    ('JA', 'asia', 'Japonais', 7),
-    ('KO', 'asia', 'Coréen', 8),
-    ('ZH-TW', 'asia', 'Chinois traditionnel', 9),
-    ('TH', 'asia', 'Thaï', 10),
-    ('ID', 'asia', 'Indonésien', 11),
-    ('ZH-CN', 'cn', 'Chinois simplifié', 12);
+INSERT INTO languages (code, region_code, position) VALUES
+    ('FR', 'intl', 1), ('EN', 'intl', 2), ('DE', 'intl', 3), ('ES', 'intl', 4), ('IT', 'intl', 5), ('PT', 'intl', 6),
+    ('JA', 'asia', 7), ('KO', 'asia', 8), ('ZH-TW', 'asia', 9), ('TH', 'asia', 10), ('ID', 'asia', 11),
+    ('ZH-CN', 'cn', 12);
 
 -- Everything stored so far is international: the default fills the existing rows.
 ALTER TABLE blocks ADD COLUMN region_code TEXT NOT NULL DEFAULT 'intl' REFERENCES regions (code);

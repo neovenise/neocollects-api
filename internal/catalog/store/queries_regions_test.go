@@ -100,10 +100,10 @@ func TestTheRegionsComeWithTheirLanguages(t *testing.T) {
 		if !catalog.Regions[r.Code] {
 			t.Errorf("region %s is unknown to the code", r.Code)
 		}
-		for _, l := range r.Languages {
+		for _, language := range r.Languages {
 			count++
-			if !catalog.Languages[l.Code] {
-				t.Errorf("language %s is unknown to the code", l.Code)
+			if !catalog.Languages[language] {
+				t.Errorf("language %s is unknown to the code", language)
 			}
 		}
 	}

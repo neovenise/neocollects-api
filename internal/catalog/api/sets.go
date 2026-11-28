@@ -15,11 +15,7 @@ func (h *Handler) Regions(c *gin.Context) {
 	}
 	out := make([]regionJSON, 0, len(regions))
 	for _, r := range regions {
-		languages := make([]languageJSON, 0, len(r.Languages))
-		for _, l := range r.Languages {
-			languages = append(languages, languageJSON{Code: l.Code, Name: l.Name})
-		}
-		out = append(out, regionJSON{Code: r.Code, Name: r.Name, Languages: languages})
+		out = append(out, regionJSON{Code: r.Code, Languages: r.Languages})
 	}
 	httpserver.WriteCachedJSON(c, listJSON[regionJSON]{Items: out}, cacheAge)
 }
