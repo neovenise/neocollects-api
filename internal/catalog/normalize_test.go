@@ -12,6 +12,8 @@ func TestSearchName(t *testing.T) {
 		{"Florizarre et Vipélierre GX", "florizarre et vipelierre gx"},
 		{"", ""},
 		{"---", ""},
+		{"ガブリアス", "ガブリアス"},
+		{"피카츄", "피카츄"},
 	}
 	for _, tt := range tests {
 		if got := SearchName(tt.in); got != tt.want {

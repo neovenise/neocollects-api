@@ -7,15 +7,20 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// SearchName lowercases a name and strips accents and punctuation.
+// SearchName lowercases a name, dropping punctuation and Latin accents.
 func SearchName(name string) string {
 	var b strings.Builder
-	pendingSpace := false
+	pendingSpace, latin := false, false
 	for _, r := range norm.NFD.String(name) {
 		switch {
 		case unicode.Is(unicode.Mn, r):
+			// Elsewhere a mark changes the letter: Japanese voicing, Thai vowels.
+			if !latin && b.Len() > 0 && !pendingSpace {
+				b.WriteRune(r)
+			}
 
 		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			latin = unicode.Is(unicode.Latin, r)
 			if pendingSpace && b.Len() > 0 {
 				b.WriteByte(' ')
 			}
@@ -25,5 +30,5 @@ func SearchName(name string) string {
 			pendingSpace = true
 		}
 	}
-	return b.String()
+	return norm.NFC.String(b.String())
 }
