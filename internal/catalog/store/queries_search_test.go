@@ -220,7 +220,7 @@ func TestPicturelessCardsStayLastWhateverTheRelevanceOfTheText(t *testing.T) {
 	repo, tx := newTx(t)
 	q := seedCatalog(t, tx)
 
-	if err := repo.UpsertCard(context.Background(), catalog.Card{ID: "sv03-125", SetID: "sv03", LocalID: "125", Name: "Dracaufeu-ex"}); err != nil {
+	if err := repo.UpsertCard(context.Background(), fxCard{ID: "sv03-125", SetID: "sv03", LocalID: "125", Name: "Dracaufeu-ex"}); err != nil {
 		t.Fatal(err)
 	}
 	setImageKeys(t, tx, "sv03-125", "cards/125.webp", "cards/125.thumb.webp", "h")

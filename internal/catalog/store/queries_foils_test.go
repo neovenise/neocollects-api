@@ -10,7 +10,7 @@ func TestAFoilIsReadBackWithItsLookAndNoKeysUntilCopied(t *testing.T) {
 	q := seedCatalog(t, tx)
 	ctx := context.Background()
 	if _, err := tx.Exec(ctx, `INSERT INTO card_foils (card_id, look, front_source_url, mask_source_url, source_hash)
-		VALUES ('30th-024', 'pillar', 'https://cdn.malie.io/f.png', 'https://cdn.malie.io/m.png', 'h')`); err != nil {
+		VALUES ('30th-024', 'pillar', 'https://example.com/f.png', 'https://example.com/m.png', 'h')`); err != nil {
 		t.Fatal(err)
 	}
 

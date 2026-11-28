@@ -26,25 +26,6 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Debug {
 		t.Error("Debug must be off by default")
 	}
-	if cfg.TCGdexBaseURL != "https://api.tcgdex.net/v2" || cfg.TCGdexLang != "fr" {
-		t.Errorf("TCGdex defaults = %q, %q", cfg.TCGdexBaseURL, cfg.TCGdexLang)
-	}
-	if !cfg.ImportEnabled {
-		t.Error("the import must be on by default")
-	}
-}
-
-func TestImportCanBeSwitchedOff(t *testing.T) {
-	t.Setenv("DATABASE_URL", "postgres://example")
-	t.Setenv("IMPORT_ENABLED", "false")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if cfg.ImportEnabled {
-		t.Error("IMPORT_ENABLED=false must switch the import off")
-	}
 }
 
 func TestLoadReadsOverrides(t *testing.T) {

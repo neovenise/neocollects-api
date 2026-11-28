@@ -51,10 +51,6 @@ func main() {
 	}
 	defer pool.Close()
 
-	// Start the nightly catalog refresh in the background.
-	if cfg.ImportEnabled {
-		go app.CatalogJob(cfg, pool, logger).Run(ctx)
-	}
 	if cfg.InviteCode == "" {
 		logger.Warn("INVITE_CODE is not set: sign-up is closed")
 	}

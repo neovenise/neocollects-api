@@ -16,10 +16,38 @@ services:
     ports:
       - "${APP_PORT:-8090}:8090"
     networks:
-      - default   # published port + outbound access (TCGdex)
+      - default   # published port
       - backend   # private link to the database
     depends_on:
       db:
+        condition: service_healthy
+    # The API listens only once its migrations are applied: "healthy" also means the schema is up to date.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 30s       # each check is a log line: frequent only while starting
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  # Fills the catalog (../neocollects-images): every night the cards and prices, then their pictures and foils.
+  importer:
+    build:
+      context: ../neocollects-images
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${DB_USER:-neocollects}:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/${DB_NAME:-neocollects}?sslmode=disable
+      S3_ENDPOINT: garage:3900
+      S3_BUCKET: ${S3_BUCKET:-images}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+    networks:
+      - default   # outbound access (catalog and picture sources)
+      - backend   # the database and the image storage
+    depends_on:
+      api:
+        condition: service_healthy
+      garage:
         condition: service_healthy
   db:
     image: postgres:18.4-alpine3.24
@@ -55,7 +83,7 @@ services:
       - garage_meta:/var/lib/garage/meta
       - garage_data:/var/lib/garage/data
     networks:
-      - backend   # only the API and the image proxy reach it
+      - backend   # only the API, the importer and the image proxy reach it
     healthcheck:
       test: ["CMD", "/garage", "status"]
       interval: 10s

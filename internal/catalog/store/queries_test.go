@@ -19,9 +19,9 @@ func date(s string) *time.Time {
 func seedCatalog(t *testing.T, tx pgx.Tx) *Queries {
 	t.Helper()
 	ctx := context.Background()
-	repo := NewRepository(tx)
+	repo := newFixtures(tx)
 
-	for _, b := range []catalog.Block{
+	for _, b := range []fxBlock{
 		{ID: "me", Name: "Méga-Évolution", Position: 1},
 		{ID: "sv", Name: "Écarlate et Violet", Position: 2},
 		{ID: "swsh", Name: "Épée et Bouclier", Position: 3},
@@ -31,7 +31,7 @@ func seedCatalog(t *testing.T, tx pgx.Tx) *Queries {
 			t.Fatal(err)
 		}
 	}
-	for _, s := range []catalog.Set{
+	for _, s := range []fxSet{
 		{ID: "30th", Code: "30C", Name: "30ᵉ Anniversaire", BlockID: "me", OfficialCount: 128, TotalCount: 161, ReleaseDate: date("2026-09-16")},
 		{ID: "sv03", Code: "OBF", Name: "Flammes Obsidiennes", BlockID: "sv", OfficialCount: 197, TotalCount: 230, ReleaseDate: date("2023-08-11")},
 		{ID: "swsh-a", Name: "Épée A", BlockID: "swsh", OfficialCount: 30, TotalCount: 40, ReleaseDate: date("2021-01-01")},
@@ -42,7 +42,7 @@ func seedCatalog(t *testing.T, tx pgx.Tx) *Queries {
 			t.Fatal(err)
 		}
 	}
-	for _, c := range []catalog.Card{
+	for _, c := range []fxCard{
 		{ID: "30th-024", SetID: "30th", LocalID: "024", Name: "Pikachu", Rarity: "Pikachu Rare",
 			Category: "Pokémon", Types: []string{"Électrique"}, HP: intPtr(60), Stage: "Base", RegulationMark: "I"},
 		{ID: "30th-001", SetID: "30th", LocalID: "001", Name: "Noeunoeuf", Rarity: "Commune",
@@ -61,7 +61,7 @@ func seedCatalog(t *testing.T, tx pgx.Tx) *Queries {
 		}
 	}
 	setImageKeys(t, tx, "30th-024", "cards/30th-024.webp", "cards/30th-024.thumb.webp", "h")
-	for _, p := range []catalog.Price{price("30th-024", 56, "2026-11-01"), price("30th-024", 60, "2026-11-10"), price("30th-024", 56, "2026-11-14")} {
+	for _, p := range []fxPrice{price("30th-024", 56, "2026-11-01"), price("30th-024", 60, "2026-11-10"), price("30th-024", 56, "2026-11-14")} {
 		if err := repo.UpsertPrice(ctx, p); err != nil {
 			t.Fatal(err)
 		}

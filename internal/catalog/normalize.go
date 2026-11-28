@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -27,21 +26,4 @@ func SearchName(name string) string {
 		}
 	}
 	return b.String()
-}
-
-// LocalNumber parses a printed number, false when not numeric.
-func LocalNumber(localID string) (int, bool) {
-	if localID == "" {
-		return 0, false
-	}
-	for _, r := range localID {
-		if r < '0' || r > '9' {
-			return 0, false
-		}
-	}
-	n, err := strconv.Atoi(localID)
-	if err != nil {
-		return 0, false
-	}
-	return n, true
 }

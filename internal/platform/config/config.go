@@ -12,9 +12,6 @@ type Config struct {
 
 	HTTPAddr string
 
-	TCGdexBaseURL string
-	TCGdexLang    string
-
 	ImagesBaseURL string
 
 	S3Endpoint  string
@@ -24,8 +21,6 @@ type Config struct {
 	S3UseSSL    bool
 
 	InviteCode string
-
-	ImportEnabled bool
 
 	Debug bool
 }
@@ -37,10 +32,6 @@ func Load() (*Config, error) {
 		HTTPAddr:    os.Getenv("HTTP_ADDR"),
 		Debug:       os.Getenv("APP_DEBUG") == "true",
 
-		TCGdexBaseURL: os.Getenv("TCGDEX_BASE_URL"),
-		TCGdexLang:    os.Getenv("TCGDEX_LANG"),
-
-		ImportEnabled: os.Getenv("IMPORT_ENABLED") != "false",
 		ImagesBaseURL: os.Getenv("IMAGES_BASE_URL"),
 
 		S3Endpoint:  os.Getenv("S3_ENDPOINT"),
@@ -57,13 +48,6 @@ func Load() (*Config, error) {
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = ":8090"
-	}
-
-	if cfg.TCGdexBaseURL == "" {
-		cfg.TCGdexBaseURL = "https://api.tcgdex.net/v2"
-	}
-	if cfg.TCGdexLang == "" {
-		cfg.TCGdexLang = "fr"
 	}
 
 	if cfg.S3Bucket == "" {

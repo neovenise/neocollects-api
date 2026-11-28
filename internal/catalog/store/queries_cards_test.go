@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/neovenise/neocollects-api/internal/catalog"
 )
 
 func TestCardDetailWithAndWithoutPrice(t *testing.T) {
@@ -61,13 +59,13 @@ func TestFoilAndPriceHistory(t *testing.T) {
 func TestAPriceSharedWithALowerNumberedCardOfTheSameSetIsNotShown(t *testing.T) {
 	_, tx := newTx(t)
 	q := seedCatalog(t, tx)
-	repo := NewRepository(tx)
+	repo := newFixtures(tx)
 	ctx := context.Background()
 	product := 918912
 	day := time.Date(2026, 11, 14, 22, 0, 0, 0, time.UTC)
 
 	for _, id := range []string{"sv03-010", "sv03-125"} {
-		if err := repo.UpsertPrice(ctx, catalog.Price{CardID: id, Cents: 400, Currency: "EUR", UpdatedAt: day, ProductID: &product}); err != nil {
+		if err := repo.UpsertPrice(ctx, fxPrice{CardID: id, Cents: 400, Currency: "EUR", UpdatedAt: day, ProductID: &product}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,12 +89,12 @@ func TestAPriceSharedWithALowerNumberedCardOfTheSameSetIsNotShown(t *testing.T) 
 func TestTwoCardsWithTheirOwnProductsKeepTheirOwnPrices(t *testing.T) {
 	_, tx := newTx(t)
 	q := seedCatalog(t, tx)
-	repo := NewRepository(tx)
+	repo := newFixtures(tx)
 	ctx := context.Background()
 	one, two := 111, 222
 	day := time.Date(2026, 11, 14, 22, 0, 0, 0, time.UTC)
-	_ = repo.UpsertPrice(ctx, catalog.Price{CardID: "sv03-010", Cents: 10, Currency: "EUR", UpdatedAt: day, ProductID: &one})
-	_ = repo.UpsertPrice(ctx, catalog.Price{CardID: "sv03-125", Cents: 25000, Currency: "EUR", UpdatedAt: day, ProductID: &two})
+	_ = repo.UpsertPrice(ctx, fxPrice{CardID: "sv03-010", Cents: 10, Currency: "EUR", UpdatedAt: day, ProductID: &one})
+	_ = repo.UpsertPrice(ctx, fxPrice{CardID: "sv03-125", Cents: 25000, Currency: "EUR", UpdatedAt: day, ProductID: &two})
 
 	card, _ := q.Card(ctx, "sv03-125")
 
@@ -104,7 +102,7 @@ func TestTwoCardsWithTheirOwnProductsKeepTheirOwnPrices(t *testing.T) {
 		t.Errorf("a price tied to its own product is shown: %v", card.PriceCents)
 	}
 
-	_ = repo.UpsertPrice(ctx, catalog.Price{CardID: "sv03-125", Cents: 25000, Currency: "EUR", UpdatedAt: day})
+	_ = repo.UpsertPrice(ctx, fxPrice{CardID: "sv03-125", Cents: 25000, Currency: "EUR", UpdatedAt: day})
 	if card, _ = q.Card(ctx, "sv03-125"); card.PriceCents == nil {
 		t.Error("a price without product id must still be shown")
 	}
@@ -113,20 +111,20 @@ func TestTwoCardsWithTheirOwnProductsKeepTheirOwnPrices(t *testing.T) {
 func TestTheSameCardPrintedTwiceKeepsItsSharedPrice(t *testing.T) {
 	_, tx := newTx(t)
 	q := seedCatalog(t, tx)
-	repo := NewRepository(tx)
+	repo := newFixtures(tx)
 	ctx := context.Background()
 	product := 274879
 	day := time.Date(2026, 11, 14, 22, 0, 0, 0, time.UTC)
 
 	for _, id := range []string{"sv03-901", "sv03-902"} {
-		_ = repo.UpsertCard(ctx, catalog.Card{ID: id, SetID: "sv03", LocalID: id[len(id)-3:], Name: "Tortank", Rarity: "Rare"})
-		if err := repo.UpsertPrice(ctx, catalog.Price{CardID: id, Cents: 900, Currency: "EUR", UpdatedAt: day, ProductID: &product}); err != nil {
+		_ = repo.UpsertCard(ctx, fxCard{ID: id, SetID: "sv03", LocalID: id[len(id)-3:], Name: "Tortank", Rarity: "Rare"})
+		if err := repo.UpsertPrice(ctx, fxPrice{CardID: id, Cents: 900, Currency: "EUR", UpdatedAt: day, ProductID: &product}); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	_ = repo.UpsertCard(ctx, catalog.Card{ID: "sv03-903", SetID: "sv03", LocalID: "903", Name: "Tortank", Rarity: "Holo Rare"})
-	_ = repo.UpsertPrice(ctx, catalog.Price{CardID: "sv03-903", Cents: 900, Currency: "EUR", UpdatedAt: day, ProductID: &product})
+	_ = repo.UpsertCard(ctx, fxCard{ID: "sv03-903", SetID: "sv03", LocalID: "903", Name: "Tortank", Rarity: "Holo Rare"})
+	_ = repo.UpsertPrice(ctx, fxPrice{CardID: "sv03-903", Cents: 900, Currency: "EUR", UpdatedAt: day, ProductID: &product})
 
 	for _, id := range []string{"sv03-901", "sv03-902"} {
 		if card, _ := q.Card(ctx, id); card.PriceCents == nil {
@@ -139,14 +137,12 @@ func TestTheSameCardPrintedTwiceKeepsItsSharedPrice(t *testing.T) {
 }
 
 func TestTheCardDetailCarriesItsIllustrator(t *testing.T) {
-	repo, tx := newTx(t)
+	_, tx := newTx(t)
 	q := seedCatalog(t, tx)
 	ctx := context.Background()
 	if _, err := tx.Exec(ctx, `UPDATE cards SET illustrator = 'Satoshi Ito' WHERE id = '30th-024'`); err != nil {
 		t.Fatal(err)
 	}
-	_ = repo
-
 	got, err := q.Card(ctx, "30th-024")
 
 	if err != nil || got.Illustrator != "Satoshi Ito" {
