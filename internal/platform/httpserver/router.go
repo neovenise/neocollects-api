@@ -16,7 +16,10 @@ type Pinger interface {
 func New(logger *slog.Logger) *gin.Engine {
 	engine := gin.New()
 
-	_ = engine.SetTrustedProxies(nil)
+	// Read the visitor's address from X-Forwarded-For (Caddy).
+	engine.RemoteIPHeaders = []string{"X-Forwarded-For"}
+	// Believe it only from local networks, never the internet.
+	_ = engine.SetTrustedProxies([]string{"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1", "fc00::/7"})
 	engine.HandleMethodNotAllowed = true
 
 	engine.Use(requestLog(logger), gin.CustomRecovery(func(c *gin.Context, err any) {
