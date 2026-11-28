@@ -3,13 +3,15 @@ package store
 import (
 	"context"
 	"testing"
+
+	"github.com/neovenise/neocollects-api/internal/catalog"
 )
 
 func TestSnapshotQueryIsPhysicalOnlyAndKeepsPromos(t *testing.T) {
 	_, tx := newTx(t)
 	q := seedCatalog(t, tx)
 
-	sets, cards, err := q.Snapshot(context.Background())
+	sets, cards, err := q.Snapshot(context.Background(), catalog.View{})
 	if err != nil {
 		t.Fatal(err)
 	}

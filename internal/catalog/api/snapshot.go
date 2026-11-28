@@ -40,9 +40,10 @@ type builtSnapshot struct {
 	builtAt        time.Time
 }
 
+// One snapshot per region and language asked for.
 type snapshotCache struct {
 	mu    sync.Mutex
-	built *builtSnapshot
+	built map[catalog.View]*builtSnapshot
 }
 
 func buildSnapshot(sets []catalog.SnapshotSet, cards []catalog.SnapshotCard, now time.Time) (*builtSnapshot, error) {
@@ -84,7 +85,7 @@ func buildSnapshot(sets []catalog.SnapshotSet, cards []catalog.SnapshotCard, now
 	return &builtSnapshot{plain: plain, gzipped: zipped.Bytes(), etag: `"` + hex.EncodeToString(sum[:16]) + `"`, builtAt: now}, nil
 }
 
-// Snapshot returns every set and card for offline use.
+// Snapshot returns a region's sets and cards for offline use.
 func (h *Handler) Snapshot(c *gin.Context) {
 	built, err := h.currentSnapshot(c)
 	if err != nil {
@@ -111,10 +112,12 @@ func (h *Handler) currentSnapshot(c *gin.Context) (*builtSnapshot, error) {
 	h.snapshots.mu.Lock()
 	defer h.snapshots.mu.Unlock()
 
-	if b := h.snapshots.built; b != nil && h.now().Sub(b.builtAt) < snapshotTTL {
+	v := viewOf(c)
+	v.Region = v.ListedRegion()
+	if b := h.snapshots.built[v]; b != nil && h.now().Sub(b.builtAt) < snapshotTTL {
 		return b, nil
 	}
-	sets, cards, err := h.reader.Snapshot(c.Request.Context())
+	sets, cards, err := h.reader.Snapshot(c.Request.Context(), v)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +125,10 @@ func (h *Handler) currentSnapshot(c *gin.Context) (*builtSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	h.snapshots.built = built
+	if h.snapshots.built == nil {
+		h.snapshots.built = map[catalog.View]*builtSnapshot{}
+	}
+	h.snapshots.built[v] = built
 	return built, nil
 }
 

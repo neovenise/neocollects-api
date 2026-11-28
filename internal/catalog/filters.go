@@ -1,11 +1,13 @@
 package catalog
 
 type SetFilter struct {
+	View
 	BlockID       string
 	OfficialCount *int
 }
 
 type CardFilter struct {
+	View
 	IDs     []string
 	Number  *int
 	SetSize *int

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/neovenise/neocollects-api/internal/catalog"
 )
 
 func TestCardDetailWithAndWithoutPrice(t *testing.T) {
@@ -11,7 +13,7 @@ func TestCardDetailWithAndWithoutPrice(t *testing.T) {
 	q := seedCatalog(t, tx)
 	ctx := context.Background()
 
-	priced, err := q.Card(ctx, "30th-024")
+	priced, err := q.Card(ctx, "30th-024", catalog.View{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +24,7 @@ func TestCardDetailWithAndWithoutPrice(t *testing.T) {
 		t.Errorf("set = %+v", priced.Set)
 	}
 
-	free, err := q.Card(ctx, "sv03-125")
+	free, err := q.Card(ctx, "sv03-125", catalog.View{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,11 +72,11 @@ func TestAPriceSharedWithALowerNumberedCardOfTheSameSetIsNotShown(t *testing.T) 
 		}
 	}
 
-	plain, err := q.Card(ctx, "sv03-010")
+	plain, err := q.Card(ctx, "sv03-010", catalog.View{})
 	if err != nil || plain.PriceCents == nil || *plain.PriceCents != 400 {
 		t.Fatalf("the lowest numbered card keeps the price: %+v (%v)", plain.PriceCents, err)
 	}
-	alternate, err := q.Card(ctx, "sv03-125")
+	alternate, err := q.Card(ctx, "sv03-125", catalog.View{})
 	if err != nil || alternate.PriceCents != nil || alternate.PriceCurrency != nil || alternate.PriceAvg1Cents != nil {
 		t.Fatalf("the other one must show no price: %+v (%v)", alternate.PriceCents, err)
 	}
@@ -96,14 +98,14 @@ func TestTwoCardsWithTheirOwnProductsKeepTheirOwnPrices(t *testing.T) {
 	_ = repo.UpsertPrice(ctx, fxPrice{CardID: "sv03-010", Cents: 10, Currency: "EUR", UpdatedAt: day, ProductID: &one})
 	_ = repo.UpsertPrice(ctx, fxPrice{CardID: "sv03-125", Cents: 25000, Currency: "EUR", UpdatedAt: day, ProductID: &two})
 
-	card, _ := q.Card(ctx, "sv03-125")
+	card, _ := q.Card(ctx, "sv03-125", catalog.View{})
 
 	if card.PriceCents == nil || *card.PriceCents != 25000 {
 		t.Errorf("a price tied to its own product is shown: %v", card.PriceCents)
 	}
 
 	_ = repo.UpsertPrice(ctx, fxPrice{CardID: "sv03-125", Cents: 25000, Currency: "EUR", UpdatedAt: day})
-	if card, _ = q.Card(ctx, "sv03-125"); card.PriceCents == nil {
+	if card, _ = q.Card(ctx, "sv03-125", catalog.View{}); card.PriceCents == nil {
 		t.Error("a price without product id must still be shown")
 	}
 }
@@ -127,11 +129,11 @@ func TestTheSameCardPrintedTwiceKeepsItsSharedPrice(t *testing.T) {
 	_ = repo.UpsertPrice(ctx, fxPrice{CardID: "sv03-903", Cents: 900, Currency: "EUR", UpdatedAt: day, ProductID: &product})
 
 	for _, id := range []string{"sv03-901", "sv03-902"} {
-		if card, _ := q.Card(ctx, id); card.PriceCents == nil {
+		if card, _ := q.Card(ctx, id, catalog.View{}); card.PriceCents == nil {
 			t.Errorf("%s: the shared price of the same card must be shown", id)
 		}
 	}
-	if card, _ := q.Card(ctx, "sv03-903"); card.PriceCents != nil {
+	if card, _ := q.Card(ctx, "sv03-903", catalog.View{}); card.PriceCents != nil {
 		t.Error("sv03-903: another rarity on the same product must not show the price")
 	}
 }
@@ -143,7 +145,7 @@ func TestTheCardDetailCarriesItsIllustrator(t *testing.T) {
 	if _, err := tx.Exec(ctx, `UPDATE cards SET illustrator = 'Satoshi Ito' WHERE id = '30th-024'`); err != nil {
 		t.Fatal(err)
 	}
-	got, err := q.Card(ctx, "30th-024")
+	got, err := q.Card(ctx, "30th-024", catalog.View{})
 
 	if err != nil || got.Illustrator != "Satoshi Ito" {
 		t.Errorf("illustrator = %q (%v)", got.Illustrator, err)

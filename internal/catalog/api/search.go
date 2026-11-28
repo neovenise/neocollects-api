@@ -11,7 +11,7 @@ import (
 
 // SearchCards returns a page of cards matching the filters.
 func (h *Handler) SearchCards(c *gin.Context) {
-	filter := catalog.CardFilter{Name: c.Query("name"), ExactName: c.Query("exactName"), Query: c.Query("q"), Illustrator: strings.TrimSpace(c.Query("illustrator"))}
+	filter := catalog.CardFilter{View: viewOf(c), Name: c.Query("name"), ExactName: c.Query("exactName"), Query: c.Query("q"), Illustrator: strings.TrimSpace(c.Query("illustrator"))}
 
 	var ok bool
 	if filter.Number, ok = optionalInt(c, "number"); !ok {
@@ -61,7 +61,7 @@ func (h *Handler) SearchCards(c *gin.Context) {
 
 // Facets counts the matching cards by filter value.
 func (h *Handler) Facets(c *gin.Context) {
-	facets, err := h.reader.Facets(c.Request.Context())
+	facets, err := h.reader.Facets(c.Request.Context(), viewOf(c))
 	if err != nil {
 		h.fail(c, err)
 		return

@@ -6,9 +6,27 @@ import (
 	"github.com/neovenise/neocollects-api/internal/platform/httpserver"
 )
 
-// Blocks returns every block, newest first.
+// Regions returns the regions and their languages.
+func (h *Handler) Regions(c *gin.Context) {
+	regions, err := h.reader.Regions(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	out := make([]regionJSON, 0, len(regions))
+	for _, r := range regions {
+		languages := make([]languageJSON, 0, len(r.Languages))
+		for _, l := range r.Languages {
+			languages = append(languages, languageJSON{Code: l.Code, Name: l.Name})
+		}
+		out = append(out, regionJSON{Code: r.Code, Name: r.Name, Languages: languages})
+	}
+	httpserver.WriteCachedJSON(c, listJSON[regionJSON]{Items: out}, cacheAge)
+}
+
+// Blocks returns a region's blocks, newest first.
 func (h *Handler) Blocks(c *gin.Context) {
-	blocks, err := h.reader.Blocks(c.Request.Context())
+	blocks, err := h.reader.Blocks(c.Request.Context(), viewOf(c))
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -26,7 +44,7 @@ func (h *Handler) Sets(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sets, err := h.reader.Sets(c.Request.Context(), catalog.SetFilter{BlockID: c.Query("blockId"), OfficialCount: officialCount})
+	sets, err := h.reader.Sets(c.Request.Context(), catalog.SetFilter{View: viewOf(c), BlockID: c.Query("blockId"), OfficialCount: officialCount})
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -40,7 +58,7 @@ func (h *Handler) Sets(c *gin.Context) {
 
 // Set returns one set.
 func (h *Handler) Set(c *gin.Context) {
-	s, err := h.reader.Set(c.Request.Context(), c.Param("setId"))
+	s, err := h.reader.Set(c.Request.Context(), c.Param("setId"), viewOf(c))
 	if err != nil {
 		h.notFoundOr(c, err, "set_not_found")
 		return
@@ -50,7 +68,7 @@ func (h *Handler) Set(c *gin.Context) {
 
 // SetCards returns every card of a set in printed order.
 func (h *Handler) SetCards(c *gin.Context) {
-	cards, err := h.reader.SetCards(c.Request.Context(), c.Param("setId"))
+	cards, err := h.reader.SetCards(c.Request.Context(), c.Param("setId"), viewOf(c))
 	if err != nil {
 		h.notFoundOr(c, err, "set_not_found")
 		return

@@ -18,6 +18,8 @@ type SetRow struct {
 	ReleaseDate   *time.Time
 	LogoKey       *string
 	SymbolKey     *string
+	Region        string
+	Languages     []string
 }
 
 type CardRow struct {

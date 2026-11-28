@@ -16,18 +16,18 @@ const PriceIsItsOwnSQL = `NOT EXISTS (
 	  AND (oc.name <> c.name OR oc.rarity <> c.rarity))`
 
 // Card returns one card with its set and price.
-func (q *Queries) Card(ctx context.Context, id string) (catalog.CardDetailRow, error) {
+func (q *Queries) Card(ctx context.Context, id string, v catalog.View) (catalog.CardDetailRow, error) {
 	var d catalog.CardDetailRow
 	err := q.db.QueryRow(ctx, `
-		SELECT `+cardColumns+`, `+setColumns+`, c.illustrator, p.cents, p.currency, p.updated_at, p.avg1_cents, p.avg7_cents, p.avg30_cents
+		SELECT `+cardColumns("$2")+`, `+setColumns("$2")+`, c.illustrator, p.cents, p.currency, p.updated_at, p.avg1_cents, p.avg7_cents, p.avg30_cents
 		FROM cards c
 		JOIN sets s ON s.id = c.set_id
 		JOIN blocks b ON b.id = s.block_id
 		LEFT JOIN card_prices p ON p.card_id = c.id AND `+PriceIsItsOwnSQL+`
-		WHERE NOT b.is_digital AND c.id = $1`, id).Scan(
+		WHERE NOT b.is_digital AND c.id = $1`, id, v.Language).Scan(
 		&d.ID, &d.SetID, &d.LocalID, &d.Name, &d.Rarity, &d.ImageKey, &d.ThumbKey,
 		&d.Set.ID, &d.Set.Code, &d.Set.Name, &d.Set.BlockID, &d.Set.BlockName, &d.Set.OfficialCount, &d.Set.TotalCount,
-		&d.Set.ReleaseDate, &d.Set.LogoKey, &d.Set.SymbolKey, &d.Illustrator,
+		&d.Set.ReleaseDate, &d.Set.LogoKey, &d.Set.SymbolKey, &d.Set.Region, &d.Set.Languages, &d.Illustrator,
 		&d.PriceCents, &d.PriceCurrency, &d.PriceUpdatedAt, &d.PriceAvg1Cents, &d.PriceAvg7Cents, &d.PriceAvg30Cents)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return catalog.CardDetailRow{}, catalog.ErrNotFound
@@ -53,7 +53,7 @@ func (q *Queries) Foil(ctx context.Context, cardID string) (catalog.FoilRow, err
 
 // PriceHistory returns a card's price points, oldest first.
 func (q *Queries) PriceHistory(ctx context.Context, cardID string, from, to *string) ([]catalog.PricePointRow, error) {
-	if _, err := q.Card(ctx, cardID); err != nil {
+	if _, err := q.Card(ctx, cardID, catalog.View{}); err != nil {
 		return nil, err
 	}
 	rows, err := q.db.Query(ctx, `

@@ -34,6 +34,8 @@ type fakeReader struct {
 	err       error
 	notFound  bool
 
+	regions    []catalog.RegionRow
+	view       catalog.View
 	setFilter  catalog.SetFilter
 	cardFilter catalog.CardFilter
 	from, to   *string
@@ -49,20 +51,29 @@ func (f *fakeReader) result() error {
 	return nil
 }
 
-func (f *fakeReader) Blocks(context.Context) ([]catalog.BlockRow, error) { return f.blocks, f.result() }
+func (f *fakeReader) Regions(context.Context) ([]catalog.RegionRow, error) {
+	return f.regions, f.result()
+}
+
+func (f *fakeReader) Blocks(_ context.Context, v catalog.View) ([]catalog.BlockRow, error) {
+	f.view = v
+	return f.blocks, f.result()
+}
 
 func (f *fakeReader) Sets(_ context.Context, flt catalog.SetFilter) ([]catalog.SetRow, error) {
 	f.setFilter = flt
 	return f.sets, f.result()
 }
 
-func (f *fakeReader) Set(context.Context, string) (catalog.SetRow, error) { return f.set, f.result() }
+func (f *fakeReader) Set(context.Context, string, catalog.View) (catalog.SetRow, error) {
+	return f.set, f.result()
+}
 
-func (f *fakeReader) SetCards(context.Context, string) ([]catalog.CardRow, error) {
+func (f *fakeReader) SetCards(context.Context, string, catalog.View) ([]catalog.CardRow, error) {
 	return f.cards, f.result()
 }
 
-func (f *fakeReader) Card(context.Context, string) (catalog.CardDetailRow, error) {
+func (f *fakeReader) Card(context.Context, string, catalog.View) (catalog.CardDetailRow, error) {
 	return f.detail, f.result()
 }
 
@@ -75,12 +86,15 @@ func (f *fakeReader) PriceHistory(_ context.Context, _ string, from, to *string)
 	return f.points, f.result()
 }
 
-func (f *fakeReader) Snapshot(context.Context) ([]catalog.SnapshotSet, []catalog.SnapshotCard, error) {
+func (f *fakeReader) Snapshot(_ context.Context, v catalog.View) ([]catalog.SnapshotSet, []catalog.SnapshotCard, error) {
+	f.view = v
 	f.snapCalls++
 	return f.snapSets, f.snapCards, f.result()
 }
 
-func (f *fakeReader) Facets(context.Context) (catalog.Facets, error) { return f.facets, f.result() }
+func (f *fakeReader) Facets(context.Context, catalog.View) (catalog.Facets, error) {
+	return f.facets, f.result()
+}
 
 func (f *fakeReader) SearchCards(_ context.Context, flt catalog.CardFilter) ([]catalog.CardRow, bool, error) {
 	f.cardFilter = flt
@@ -93,7 +107,8 @@ func newHandlerEngine(r Reader, imagesBase string) http.Handler {
 }
 
 func mount(engine *gin.Engine, h *Handler) *gin.Engine {
-	g := engine.Group("/v1", OnlyFrench)
+	g := engine.Group("/v1", CheckView)
+	g.GET("/regions", h.Regions)
 	g.GET("/blocks", h.Blocks)
 	g.GET("/sets", h.Sets)
 	g.GET("/sets/:setId", h.Set)

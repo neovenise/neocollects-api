@@ -30,15 +30,31 @@ func NewQueries(db DBTX) *Queries {
 	return &Queries{db: db}
 }
 
-const setColumns = `s.id, s.code, s.name, s.block_id, b.name, s.official_count, s.total_count, s.release_date,
-	s.logo_key, s.symbol_key`
+// setColumns selects a set, named in the language of the given parameter.
+func setColumns(language string) string {
+	return `s.id, s.code, ` + setName(language) + `, s.block_id, b.name, s.official_count, s.total_count, s.release_date,
+	s.logo_key, s.symbol_key, s.region_code,
+	ARRAY(SELECT language_code FROM set_languages WHERE set_id = s.id ORDER BY language_code)`
+}
 
-const cardColumns = `c.id, c.set_id, c.local_id, c.name, c.rarity, c.image_key, c.thumb_key`
+// cardColumns selects a card, named in the language of the given parameter.
+func cardColumns(language string) string {
+	return `c.id, c.set_id, c.local_id, ` + cardName(language) + `, c.rarity, c.image_key, c.thumb_key`
+}
+
+// An unknown or empty language falls back to the reference name.
+func setName(language string) string {
+	return `COALESCE((SELECT sl.name FROM set_languages sl WHERE sl.set_id = s.id AND sl.language_code = ` + language + `), s.name)`
+}
+
+func cardName(language string) string {
+	return `COALESCE((SELECT cl.name FROM card_languages cl WHERE cl.card_id = c.id AND cl.language_code = ` + language + `), c.name)`
+}
 
 func scanSet(row pgx.Row) (catalog.SetRow, error) {
 	var s catalog.SetRow
 	err := row.Scan(&s.ID, &s.Code, &s.Name, &s.BlockID, &s.BlockName, &s.OfficialCount, &s.TotalCount,
-		&s.ReleaseDate, &s.LogoKey, &s.SymbolKey)
+		&s.ReleaseDate, &s.LogoKey, &s.SymbolKey, &s.Region, &s.Languages)
 	return s, err
 }
 

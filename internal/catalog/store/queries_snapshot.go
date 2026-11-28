@@ -6,12 +6,12 @@ import (
 	"github.com/neovenise/neocollects-api/internal/catalog"
 )
 
-// Snapshot returns every physical set and card, by id.
-func (q *Queries) Snapshot(ctx context.Context) ([]catalog.SnapshotSet, []catalog.SnapshotCard, error) {
+// Snapshot returns a region's physical sets and cards, by id.
+func (q *Queries) Snapshot(ctx context.Context, v catalog.View) ([]catalog.SnapshotSet, []catalog.SnapshotCard, error) {
 	setRows, err := q.db.Query(ctx, `
-		SELECT s.id, s.code, s.name, b.name, s.official_count, s.total_count
+		SELECT s.id, s.code, `+setName("$2")+`, b.name, s.official_count, s.total_count
 		FROM sets s JOIN blocks b ON b.id = s.block_id
-		WHERE NOT b.is_digital ORDER BY s.id`)
+		WHERE NOT b.is_digital AND s.region_code = $1 ORDER BY s.id`, v.ListedRegion(), v.Language)
 	if err != nil {
 		return nil, nil, wrap("snapshot sets", err)
 	}
@@ -29,9 +29,9 @@ func (q *Queries) Snapshot(ctx context.Context) ([]catalog.SnapshotSet, []catalo
 	}
 
 	cardRows, err := q.db.Query(ctx, `
-		SELECT c.id, c.set_id, c.local_id, c.name, c.rarity
+		SELECT c.id, c.set_id, c.local_id, `+cardName("$2")+`, c.rarity
 		FROM cards c JOIN sets s ON s.id = c.set_id JOIN blocks b ON b.id = s.block_id
-		WHERE NOT b.is_digital ORDER BY c.id`)
+		WHERE NOT b.is_digital AND s.region_code = $1 ORDER BY c.id`, v.ListedRegion(), v.Language)
 	if err != nil {
 		return nil, nil, wrap("snapshot cards", err)
 	}

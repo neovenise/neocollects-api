@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/neovenise/neocollects-api/internal/catalog"
 )
 
 func TestInvalidParametersAreProblems(t *testing.T) {
@@ -27,7 +29,9 @@ func TestInvalidParametersAreProblems(t *testing.T) {
 		{"/v1/cards?rarity=" + strings.Repeat("a", 101), "invalid_parameter"},
 		{"/v1/cards/x/price-history?from=yesterday", "invalid_parameter"},
 		{"/v1/cards/x/price-history?to=2026-13-40", "invalid_parameter"},
-		{"/v1/blocks?lang=en", "unsupported_language"},
+		{"/v1/blocks?lang=xx", "unsupported_language"},
+		{"/v1/blocks?lang=zh", "unsupported_language"},
+		{"/v1/cards?region=europe", "unsupported_region"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -36,6 +40,21 @@ func TestInvalidParametersAreProblems(t *testing.T) {
 	}
 	if rec := get(t, h, "/v1/blocks?lang=fr"); rec.Code != 200 {
 		t.Errorf("lang=fr must be accepted: %d", rec.Code)
+	}
+}
+
+func TestTheRegionAndLanguageReachTheReader(t *testing.T) {
+	reader := &fakeReader{}
+	h := newHandlerEngine(reader, "")
+
+	if rec := get(t, h, "/v1/blocks?region=asia&lang=zh-tw"); rec.Code != 200 || reader.view != (catalog.View{Region: "asia", Language: "ZH-TW"}) {
+		t.Errorf("%d, view = %+v", rec.Code, reader.view)
+	}
+	get(t, h, "/v1/catalog/snapshot")
+	get(t, h, "/v1/catalog/snapshot?region=asia")
+	get(t, h, "/v1/catalog/snapshot?region=intl")
+	if reader.snapCalls != 2 {
+		t.Errorf("%d snapshots built, want one per region", reader.snapCalls)
 	}
 }
 

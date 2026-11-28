@@ -12,12 +12,21 @@ import (
 func (q *Queries) SearchCards(ctx context.Context, f catalog.CardFilter) (cards []catalog.CardRow, hasMore bool, err error) {
 
 	conds := []string{"NOT b.is_digital"}
-	var args []any
+	args := []any{f.Language} // $1: the language of the names
 	add := func(cond string, arg any) {
 		args = append(args, arg)
 		conds = append(conds, strings.ReplaceAll(cond, "?", "$"+strconv.Itoa(len(args))))
 	}
 
+	// Cards named by id or set are found whatever their region.
+	if len(f.IDs) == 0 && len(f.SetIDs) == 0 {
+		add("s.region_code = ?", f.ListedRegion())
+	}
+	// The translated name has no index: used only when asked for.
+	searched := "c.name_search"
+	if f.Language != "" {
+		searched = `COALESCE((SELECT cl.name_search FROM card_languages cl WHERE cl.card_id = c.id AND cl.language_code = $1), c.name_search)`
+	}
 	if len(f.IDs) > 0 {
 		add("c.id = ANY(?)", f.IDs)
 	}
@@ -36,14 +45,14 @@ func (q *Queries) SearchCards(ctx context.Context, f catalog.CardFilter) (cards 
 
 			return []catalog.CardRow{}, false, nil
 		}
-		add(`c.name_search LIKE ? ESCAPE '\'`, escapeLike(name)+"%")
+		add(searched+` LIKE ? ESCAPE '\'`, escapeLike(name)+"%")
 	}
 	if f.ExactName != "" {
 		name := catalog.SearchName(f.ExactName)
 		if name == "" {
 			return []catalog.CardRow{}, false, nil
 		}
-		add("c.name_search = ?", name)
+		add(searched+" = ?", name)
 	}
 
 	relevance := ""
@@ -53,9 +62,9 @@ func (q *Queries) SearchCards(ctx context.Context, f catalog.CardFilter) (cards 
 		if part == "" {
 			return []catalog.CardRow{}, false, nil
 		}
-		add(`c.name_search LIKE ? ESCAPE '\'`, "%"+escapeLike(part)+"%")
+		add(searched+` LIKE ? ESCAPE '\'`, "%"+escapeLike(part)+"%")
 		args = append(args, escapeLike(part)+"%")
-		relevance = `(c.name_search LIKE $` + strconv.Itoa(len(args)) + ` ESCAPE '\') DESC, `
+		relevance = `(` + searched + ` LIKE $` + strconv.Itoa(len(args)) + ` ESCAPE '\') DESC, `
 	}
 	if len(f.Rarities) > 0 {
 		add("c.rarity = ANY(?)", f.Rarities)
@@ -85,7 +94,7 @@ func (q *Queries) SearchCards(ctx context.Context, f catalog.CardFilter) (cards 
 	}
 
 	args = append(args, f.Limit+1, f.Offset)
-	query := `SELECT ` + cardColumns + `
+	query := `SELECT ` + cardColumns("$1") + `
 		FROM cards c
 		JOIN sets s ON s.id = c.set_id
 		JOIN blocks b ON b.id = s.block_id

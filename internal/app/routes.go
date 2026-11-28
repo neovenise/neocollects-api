@@ -22,7 +22,8 @@ func Routes(r gin.IRouter, h Handlers) {
 	r.GET("/healthz", h.Health)
 	v1 := r.Group("/v1")
 
-	catalog := v1.Group("", catalogapi.OnlyFrench)
+	catalog := v1.Group("", catalogapi.CheckView)
+	catalog.GET("/regions", h.Catalog.Regions)
 	catalog.GET("/blocks", h.Catalog.Blocks)
 	catalog.GET("/sets", h.Catalog.Sets)
 	catalog.GET("/sets/:setId", h.Catalog.Set)

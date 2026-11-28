@@ -12,7 +12,7 @@ func TestBlocksAreNewestFirstAndPhysical(t *testing.T) {
 	_, tx := newTx(t)
 	q := seedCatalog(t, tx)
 
-	blocks, err := q.Blocks(context.Background())
+	blocks, err := q.Blocks(context.Background(), catalog.View{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,16 +56,16 @@ func TestDigitalAndUnknownThingsAreNotFound(t *testing.T) {
 	q := seedCatalog(t, tx)
 	ctx := context.Background()
 
-	if _, err := q.Set(ctx, "tcgp-a1"); !errors.Is(err, catalog.ErrNotFound) {
+	if _, err := q.Set(ctx, "tcgp-a1", catalog.View{}); !errors.Is(err, catalog.ErrNotFound) {
 		t.Errorf("digital set: %v", err)
 	}
-	if _, err := q.SetCards(ctx, "tcgp-a1"); !errors.Is(err, catalog.ErrNotFound) {
+	if _, err := q.SetCards(ctx, "tcgp-a1", catalog.View{}); !errors.Is(err, catalog.ErrNotFound) {
 		t.Errorf("digital set cards: %v", err)
 	}
-	if _, err := q.Card(ctx, "tcgp-a1-024"); !errors.Is(err, catalog.ErrNotFound) {
+	if _, err := q.Card(ctx, "tcgp-a1-024", catalog.View{}); !errors.Is(err, catalog.ErrNotFound) {
 		t.Errorf("digital card: %v", err)
 	}
-	if _, err := q.Card(ctx, "nope"); !errors.Is(err, catalog.ErrNotFound) {
+	if _, err := q.Card(ctx, "nope", catalog.View{}); !errors.Is(err, catalog.ErrNotFound) {
 		t.Errorf("unknown card: %v", err)
 	}
 	if _, err := q.Foil(ctx, "30th-024"); !errors.Is(err, catalog.ErrNotFound) {
@@ -80,7 +80,7 @@ func TestSetCardsAreInPrintedOrderLettersLast(t *testing.T) {
 	_, tx := newTx(t)
 	q := seedCatalog(t, tx)
 
-	cards, err := q.SetCards(context.Background(), "30th")
+	cards, err := q.SetCards(context.Background(), "30th", catalog.View{})
 	if err != nil {
 		t.Fatal(err)
 	}

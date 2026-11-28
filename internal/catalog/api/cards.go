@@ -9,7 +9,7 @@ import (
 
 // Card returns one card with its set and price.
 func (h *Handler) Card(c *gin.Context) {
-	d, err := h.reader.Card(c.Request.Context(), c.Param("cardId"))
+	d, err := h.reader.Card(c.Request.Context(), c.Param("cardId"), viewOf(c))
 	if err != nil {
 		h.notFoundOr(c, err, "card_not_found")
 		return

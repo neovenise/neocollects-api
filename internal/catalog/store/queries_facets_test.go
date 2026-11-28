@@ -11,7 +11,7 @@ func TestFacetsCountTheValuesOfPhysicalCardsAndLeaveOutEmptyOnes(t *testing.T) {
 	_, tx := newTx(t)
 	q := seedCatalog(t, tx)
 
-	f, err := q.Facets(context.Background())
+	f, err := q.Facets(context.Background(), catalog.View{})
 
 	if err != nil {
 		t.Fatal(err)

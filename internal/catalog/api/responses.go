@@ -11,17 +11,30 @@ type blockJSON struct {
 	Name string `json:"name"`
 }
 
+type regionJSON struct {
+	Code      string         `json:"code"`
+	Name      string         `json:"name"`
+	Languages []languageJSON `json:"languages"`
+}
+
+type languageJSON struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
 type setJSON struct {
-	ID            string  `json:"id"`
-	Code          string  `json:"code"`
-	Name          string  `json:"name"`
-	BlockID       string  `json:"blockId"`
-	BlockName     string  `json:"blockName"`
-	OfficialCount int     `json:"officialCount"`
-	TotalCount    int     `json:"totalCount"`
-	ReleaseDate   *string `json:"releaseDate,omitempty"`
-	LogoURL       *string `json:"logoUrl,omitempty"`
-	SymbolURL     *string `json:"symbolUrl,omitempty"`
+	ID            string   `json:"id"`
+	Code          string   `json:"code"`
+	Name          string   `json:"name"`
+	BlockID       string   `json:"blockId"`
+	BlockName     string   `json:"blockName"`
+	OfficialCount int      `json:"officialCount"`
+	TotalCount    int      `json:"totalCount"`
+	ReleaseDate   *string  `json:"releaseDate,omitempty"`
+	Region        string   `json:"region"`
+	Languages     []string `json:"languages"`
+	LogoURL       *string  `json:"logoUrl,omitempty"`
+	SymbolURL     *string  `json:"symbolUrl,omitempty"`
 }
 
 type cardSummaryJSON struct {
@@ -78,6 +91,7 @@ func (h *Handler) setJSON(s catalog.SetRow) setJSON {
 		ID: s.ID, Code: s.Code, Name: s.Name, BlockID: s.BlockID, BlockName: s.BlockName,
 		OfficialCount: s.OfficialCount, TotalCount: s.TotalCount,
 		LogoURL: h.urls.SetLogo(s), SymbolURL: h.urls.SetSymbol(s),
+		Region: s.Region, Languages: append([]string{}, s.Languages...),
 	}
 	if s.ReleaseDate != nil {
 		date := s.ReleaseDate.Format(time.DateOnly)
