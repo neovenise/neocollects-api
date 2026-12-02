@@ -22,6 +22,21 @@ const (
 	maxNameLength = 60
 )
 
+// NameRequest is the body that creates or renames a list.
+type NameRequest struct {
+	Name string `json:"name" minLength:"1" maxLength:"60"`
+}
+
+// PutCardRequest is the optional body of PUT /v1/me/lists/{listID}/cards/{cardID}.
+type PutCardRequest struct {
+	Quantity *int `json:"quantity" minimum:"1" maximum:"99"`
+}
+
+// ListsResponse holds the user's lists.
+type ListsResponse struct {
+	Items []List `json:"items"`
+}
+
 type Handler struct {
 	repo   *Repository
 	logger *slog.Logger
@@ -39,7 +54,7 @@ func (h *Handler) List(c *gin.Context) {
 		return
 	}
 	httpserver.Private(c)
-	c.JSON(http.StatusOK, gin.H{"items": lists})
+	c.JSON(http.StatusOK, ListsResponse{Items: lists})
 }
 
 // Create adds a list.
@@ -118,9 +133,7 @@ func readQuantity(c *gin.Context) (*int, bool) {
 	if len(strings.TrimSpace(string(raw))) == 0 {
 		return nil, true
 	}
-	var req struct {
-		Quantity *int `json:"quantity"`
-	}
+	var req PutCardRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
 		httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_body", "the body must be a JSON object")
 		return nil, false
@@ -147,9 +160,7 @@ func (h *Handler) RemoveCard(c *gin.Context) {
 }
 
 func (h *Handler) readName(c *gin.Context) (string, bool) {
-	var req struct {
-		Name string `json:"name"`
-	}
+	var req NameRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return "", false
 	}

@@ -19,7 +19,7 @@ import (
 
 const snapshotTTL = 10 * time.Minute
 
-type snapshotSetJSON struct {
+type SnapshotSet struct {
 	ID            string `json:"id"`
 	Code          string `json:"code"`
 	Name          string `json:"name"`
@@ -28,10 +28,10 @@ type snapshotSetJSON struct {
 	TotalCount    int    `json:"totalCount"`
 }
 
-type snapshotJSON struct {
-	Sets     []snapshotSetJSON `json:"sets"`
-	Rarities []string          `json:"rarities"`
-	Cards    [][5]any          `json:"cards"`
+type Snapshot struct {
+	Sets     []SnapshotSet `json:"sets"`
+	Rarities []string      `json:"rarities"`
+	Cards    [][5]any      `json:"cards" description:"One array per card: [id, index into sets, localId, name, index into rarities]."`
 }
 
 type builtSnapshot struct {
@@ -47,11 +47,11 @@ type snapshotCache struct {
 }
 
 func buildSnapshot(sets []catalog.SnapshotSet, cards []catalog.SnapshotCard, now time.Time) (*builtSnapshot, error) {
-	out := snapshotJSON{Sets: make([]snapshotSetJSON, 0, len(sets)), Rarities: []string{}, Cards: make([][5]any, 0, len(cards))}
+	out := Snapshot{Sets: make([]SnapshotSet, 0, len(sets)), Rarities: []string{}, Cards: make([][5]any, 0, len(cards))}
 	setIndex := make(map[string]int, len(sets))
 	for i, s := range sets {
 		setIndex[s.ID] = i
-		out.Sets = append(out.Sets, snapshotSetJSON{ID: s.ID, Code: s.Code, Name: s.Name, BlockName: s.BlockName,
+		out.Sets = append(out.Sets, SnapshotSet{ID: s.ID, Code: s.Code, Name: s.Name, BlockName: s.BlockName,
 			OfficialCount: s.OfficialCount, TotalCount: s.TotalCount})
 	}
 	rarityIndex := map[string]int{}

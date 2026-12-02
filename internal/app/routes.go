@@ -1,12 +1,18 @@
 package app
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
+	"github.com/oaswrap/spec/adapter/ginopenapi"
+	"github.com/oaswrap/spec/option"
 
 	"github.com/neovenise/neocollects-api/internal/auth"
+	"github.com/neovenise/neocollects-api/internal/catalog"
 	catalogapi "github.com/neovenise/neocollects-api/internal/catalog/api"
 	"github.com/neovenise/neocollects-api/internal/collection"
 	"github.com/neovenise/neocollects-api/internal/lists"
+	"github.com/neovenise/neocollects-api/internal/platform/httpserver"
 )
 
 type Handlers struct {
@@ -17,44 +23,201 @@ type Handlers struct {
 	Lists      *lists.Handler
 }
 
-// Routes declares every route of the API.
-func Routes(r gin.IRouter, h Handlers) {
-	r.GET("/healthz", h.Health)
+// Routes declares every route of the API and describes it for OpenAPI.
+func Routes(r ginopenapi.Router, h Handlers) {
+	r.GET("/healthz", h.Health).With(
+		option.OperationID("getHealth"), option.Summary("Health check"),
+		option.Description("Checks that the API and its database answer."),
+		option.Tags("system"),
+		option.Response(http.StatusOK, new(httpserver.HealthResponse)), problems(http.StatusServiceUnavailable),
+	)
 	v1 := r.Group("/v1")
 
-	catalog := v1.Group("", catalogapi.CheckView)
-	catalog.GET("/regions", h.Catalog.Regions)
-	catalog.GET("/blocks", h.Catalog.Blocks)
-	catalog.GET("/sets", h.Catalog.Sets)
-	catalog.GET("/sets/:setId", h.Catalog.Set)
-	catalog.GET("/sets/:setId/cards", h.Catalog.SetCards)
-	catalog.GET("/cards", h.Catalog.SearchCards)
-	catalog.GET("/cards/facets", h.Catalog.Facets)
-	catalog.GET("/cards/:cardId", h.Catalog.Card)
-	catalog.GET("/cards/:cardId/foil", h.Catalog.Foil)
-	catalog.GET("/cards/:cardId/price-history", h.Catalog.PriceHistory)
-	catalog.GET("/catalog/snapshot", h.Catalog.Snapshot)
+	catalogRoutes := v1.Group("", catalogapi.CheckView).With(option.GroupTags("catalog"))
+	catalogRoutes.GET("/regions", h.Catalog.Regions).With(
+		option.OperationID("listRegions"), option.Summary("List regions"),
+		option.Description("Print regions and their languages."),
+		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.Region])), problems(http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/blocks", h.Catalog.Blocks).With(
+		option.OperationID("listBlocks"), option.Summary("List blocks"),
+		option.Description("Blocks of a region, newest first."),
+		option.Request(new(viewQuery)),
+		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.Block])), problems(http.StatusBadRequest, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/sets", h.Catalog.Sets).With(
+		option.OperationID("listSets"), option.Summary("List sets"),
+		option.Description("Every set, optionally of one block."),
+		option.Request(new(setsQuery)),
+		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.Set])), problems(http.StatusBadRequest, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/sets/:setId", h.Catalog.Set).With(
+		option.OperationID("getSet"), option.Summary("Get a set"),
+		option.Request(new(setRequest)),
+		option.Response(http.StatusOK, new(catalogapi.Set)), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/sets/:setId/cards", h.Catalog.SetCards).With(
+		option.OperationID("listSetCards"), option.Summary("List set cards"),
+		option.Description("Cards of a set, in printed order."),
+		option.Request(new(setRequest)),
+		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.CardSummary])), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/cards", h.Catalog.SearchCards).With(
+		option.OperationID("searchCards"), option.Summary("Search cards"),
+		option.Description("Filtered search, one page at a time."),
+		option.Request(new(searchQuery)),
+		option.Response(http.StatusOK, new(catalogapi.Page[catalogapi.CardSummary])), problems(http.StatusBadRequest, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/cards/facets", h.Catalog.Facets).With(
+		option.OperationID("getCardFacets"), option.Summary("Card facets"),
+		option.Description("Number of cards per filter value."),
+		option.Request(new(viewQuery)),
+		option.Response(http.StatusOK, new(catalog.Facets)), problems(http.StatusBadRequest, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/cards/:cardId", h.Catalog.Card).With(
+		option.OperationID("getCard"), option.Summary("Get a card"),
+		option.Description("One card with its set and price."),
+		option.Request(new(cardRequest)),
+		option.Response(http.StatusOK, new(catalogapi.Card)), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/cards/:cardId/foil", h.Catalog.Foil).With(
+		option.OperationID("getCardFoil"), option.Summary("Get card foil"),
+		option.Description("Foil look and pictures of a card."),
+		option.Request(new(cardRequest)),
+		option.Response(http.StatusOK, new(catalogapi.Foil)), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/cards/:cardId/price-history", h.Catalog.PriceHistory).With(
+		option.OperationID("getCardPriceHistory"), option.Summary("Get price history"),
+		option.Description("A card's price points over a period."),
+		option.Request(new(priceHistoryRequest)),
+		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.PricePoint])), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
+	)
+	catalogRoutes.GET("/catalog/snapshot", h.Catalog.Snapshot).With(
+		option.OperationID("getCatalogSnapshot"), option.Summary("Get catalog snapshot"),
+		option.Description("A region's sets and cards for offline use. Compact and gzip-friendly. Answers 304 when If-None-Match is current."),
+		option.Request(new(snapshotRequest)),
+		option.Response(http.StatusOK, new(catalogapi.Snapshot)), option.Response(http.StatusNotModified, nil),
+		problems(http.StatusBadRequest, http.StatusInternalServerError),
+	)
 
-	v1.POST("/auth/register", h.Auth.Register)
-	v1.POST("/auth/login", h.Auth.Login)
-	v1.POST("/auth/refresh", h.Auth.Refresh)
-	v1.POST("/auth/logout", h.Auth.Logout)
+	account := v1.Group("/auth").With(option.GroupTags("auth"))
+	account.POST("/register", h.Auth.Register).With(
+		option.OperationID("register"), option.Summary("Register"),
+		option.Description("Create an account with an invite code."),
+		option.Request(new(auth.RegisterRequest), option.ContentRequired()),
+		option.Response(http.StatusCreated, new(auth.SessionResponse)),
+		problems(http.StatusBadRequest, http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests, http.StatusInternalServerError),
+	)
+	account.POST("/login", h.Auth.Login).With(
+		option.OperationID("login"), option.Summary("Log in"),
+		option.Description("Sign in with a username and password."),
+		option.Request(new(auth.LoginRequest), option.ContentRequired()),
+		option.Response(http.StatusOK, new(auth.SessionResponse)),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusInternalServerError),
+	)
+	account.POST("/refresh", h.Auth.Refresh).With(
+		option.OperationID("refreshSession"), option.Summary("Refresh session"),
+		option.Description("Swap a refresh token for a new pair."),
+		option.Request(new(auth.RefreshTokenRequest), option.ContentRequired()),
+		option.Response(http.StatusOK, new(auth.SessionResponse)),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusInternalServerError),
+	)
+	account.POST("/logout", h.Auth.Logout).With(
+		option.OperationID("logout"), option.Summary("Log out"),
+		option.Description("End the session of a refresh token."),
+		option.Request(new(auth.RefreshTokenRequest), option.ContentRequired()),
+		option.Response(http.StatusNoContent, nil), problems(http.StatusBadRequest, http.StatusInternalServerError),
+	)
 
-	me := v1.Group("/me", h.Auth.Required())
-	me.GET("", h.Auth.Me)
-	me.PUT("/password", h.Auth.ChangePassword)
-	me.DELETE("", h.Auth.DeleteAccount)
+	me := v1.Group("/me", h.Auth.Required()).With(option.GroupSecurity(bearerAuth))
+	me.GET("", h.Auth.Me).With(
+		option.OperationID("getMe"), option.Summary("Get my account"), option.Tags("auth"),
+		option.Description("The signed-in account."),
+		option.Response(http.StatusOK, new(auth.UserResponse)), problems(http.StatusUnauthorized, http.StatusInternalServerError),
+	)
+	me.PUT("/password", h.Auth.ChangePassword).With(
+		option.OperationID("changePassword"), option.Summary("Change password"), option.Tags("auth"),
+		option.Description("Set a new password and sign other devices out."),
+		option.Request(new(auth.ChangePasswordRequest), option.ContentRequired()),
+		option.Response(http.StatusNoContent, nil),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError),
+	)
+	me.DELETE("", h.Auth.DeleteAccount).With(
+		option.OperationID("deleteAccount"), option.Summary("Delete account"), option.Tags("auth"),
+		option.Description("Delete the account after checking its password."),
+		option.Request(new(auth.DeleteAccountRequest), option.ContentRequired()),
+		option.Response(http.StatusNoContent, nil),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError),
+	)
 
-	me.GET("/collection/entries", h.Collection.List)
-	me.POST("/collection/entries", h.Collection.Add)
-	me.PATCH("/collection/entries/:entryID", h.Collection.Update)
-	me.DELETE("/collection/entries/:entryID", h.Collection.Remove)
-	me.GET("/collection/summary", h.Collection.Summary)
+	me.GET("/collection/entries", h.Collection.List).With(
+		option.OperationID("listCollectionEntries"), option.Summary("List entries"), option.Tags("collection"),
+		option.Description("A page of the collection."),
+		option.Request(new(entriesQuery)),
+		option.Response(http.StatusOK, new(collection.EntryPage)),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusInternalServerError),
+	)
+	me.POST("/collection/entries", h.Collection.Add).With(
+		option.OperationID("addCollectionEntry"), option.Summary("Add an entry"), option.Tags("collection"),
+		option.Description("Add copies of a card, merging with an identical entry. Answers 201 for a new entry and 200 when merged or replayed. Send an Idempotency-Key to make a retry safe."),
+		option.Request(new(idempotencyHeader)), option.Request(new(collection.AddEntryRequest), option.ContentRequired()),
+		option.Response(http.StatusCreated, new(collection.Entry)), option.Response(http.StatusOK, new(collection.Entry)),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusUnprocessableEntity, http.StatusInternalServerError),
+	)
+	me.PATCH("/collection/entries/:entryID", h.Collection.Update).With(
+		option.OperationID("updateCollectionEntry"), option.Summary("Update an entry"), option.Tags("collection"),
+		option.Description("Change an entry's quantity, condition or language."),
+		option.Request(new(entryRequest)), option.Request(new(collection.UpdateEntryRequest), option.ContentRequired()),
+		option.Response(http.StatusOK, new(collection.Entry)),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError),
+	)
+	me.DELETE("/collection/entries/:entryID", h.Collection.Remove).With(
+		option.OperationID("deleteCollectionEntry"), option.Summary("Delete an entry"), option.Tags("collection"),
+		option.Request(new(entryRequest)),
+		option.Response(http.StatusNoContent, nil),
+		problems(http.StatusUnauthorized, http.StatusNotFound, http.StatusInternalServerError),
+	)
+	me.GET("/collection/summary", h.Collection.Summary).With(
+		option.OperationID("getCollectionSummary"), option.Summary("Get summary"), option.Tags("collection"),
+		option.Description("The collection's totals at today's prices."),
+		option.Response(http.StatusOK, new(collection.Summary)), problems(http.StatusUnauthorized, http.StatusInternalServerError),
+	)
 
-	me.GET("/lists", h.Lists.List)
-	me.POST("/lists", h.Lists.Create)
-	me.PATCH("/lists/:listID", h.Lists.Rename)
-	me.DELETE("/lists/:listID", h.Lists.Remove)
-	me.PUT("/lists/:listID/cards/:cardID", h.Lists.PutCard)
-	me.DELETE("/lists/:listID/cards/:cardID", h.Lists.RemoveCard)
+	me.GET("/lists", h.Lists.List).With(
+		option.OperationID("listLists"), option.Summary("List lists"), option.Tags("lists"),
+		option.Description("The user's lists."),
+		option.Request(new(listsQuery)),
+		option.Response(http.StatusOK, new(lists.ListsResponse)), problems(http.StatusUnauthorized, http.StatusInternalServerError),
+	)
+	me.POST("/lists", h.Lists.Create).With(
+		option.OperationID("createList"), option.Summary("Create a list"), option.Tags("lists"),
+		option.Request(new(lists.NameRequest), option.ContentRequired()),
+		option.Response(http.StatusCreated, new(lists.List)),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusUnprocessableEntity, http.StatusInternalServerError),
+	)
+	me.PATCH("/lists/:listID", h.Lists.Rename).With(
+		option.OperationID("renameList"), option.Summary("Rename a list"), option.Tags("lists"),
+		option.Request(new(listRequest)), option.Request(new(lists.NameRequest), option.ContentRequired()),
+		option.Response(http.StatusOK, new(lists.List)),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError),
+	)
+	me.DELETE("/lists/:listID", h.Lists.Remove).With(
+		option.OperationID("deleteList"), option.Summary("Delete a list"), option.Tags("lists"),
+		option.Request(new(listRequest)),
+		option.Response(http.StatusNoContent, nil),
+		problems(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError),
+	)
+	me.PUT("/lists/:listID/cards/:cardID", h.Lists.PutCard).With(
+		option.OperationID("putListCard"), option.Summary("Put a card in a list"), option.Tags("lists"),
+		option.Description("Without a body, adds the card and leaves an existing quantity alone. With a quantity, sets it."),
+		option.Request(new(listCardRequest)), option.Request(new(lists.PutCardRequest)),
+		option.Response(http.StatusNoContent, nil),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError),
+	)
+	me.DELETE("/lists/:listID/cards/:cardID", h.Lists.RemoveCard).With(
+		option.OperationID("removeListCard"), option.Summary("Remove a card from a list"), option.Tags("lists"),
+		option.Request(new(listCardRequest)),
+		option.Response(http.StatusNoContent, nil),
+		problems(http.StatusUnauthorized, http.StatusNotFound, http.StatusInternalServerError),
+	)
 }

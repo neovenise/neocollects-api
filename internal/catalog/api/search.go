@@ -51,7 +51,7 @@ func (h *Handler) SearchCards(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	page := pageJSON[cardSummaryJSON]{Items: h.cardSummaries(cards)}
+	page := Page[CardSummary]{Items: h.cardSummaries(cards)}
 	if hasMore {
 		next := httpserver.EncodeOffsetCursor(filter.Offset + filter.Limit)
 		page.NextCursor = &next

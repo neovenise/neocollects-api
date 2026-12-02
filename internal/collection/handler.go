@@ -28,6 +28,27 @@ var languages = map[string]bool{
 	"JA": true, "KO": true, "ZH-TW": true, "ZH-CN": true, "TH": true, "ID": true,
 }
 
+// AddEntryRequest is the body of POST /v1/me/collection/entries.
+type AddEntryRequest struct {
+	CardID    string `json:"cardId"`
+	Condition string `json:"condition" enum:"mint,nearMint,excellent,good,lightPlayed,played,poor"`
+	Language  string `json:"language" enum:"FR,EN,DE,ES,IT,PT,JA,KO,ZH-TW,ZH-CN,TH,ID"`
+	Quantity  *int   `json:"quantity" minimum:"1" maximum:"9999" default:"1"`
+}
+
+// UpdateEntryRequest is the body of PATCH /v1/me/collection/entries/{entryID}.
+type UpdateEntryRequest struct {
+	Quantity  *int    `json:"quantity" minimum:"1" maximum:"9999"`
+	Condition *string `json:"condition" enum:"mint,nearMint,excellent,good,lightPlayed,played,poor"`
+	Language  *string `json:"language" enum:"FR,EN,DE,ES,IT,PT,JA,KO,ZH-TW,ZH-CN,TH,ID"`
+}
+
+// EntryPage is one page of the user's entries.
+type EntryPage struct {
+	Items      []Entry `json:"items"`
+	NextCursor string  `json:"nextCursor,omitempty"`
+}
+
 type Handler struct {
 	repo   *Repository
 	logger *slog.Logger
@@ -52,10 +73,7 @@ func (h *Handler) List(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	page := struct {
-		Items      []Entry `json:"items"`
-		NextCursor string  `json:"nextCursor,omitempty"`
-	}{Items: entries}
+	page := EntryPage{Items: entries}
 	if hasMore {
 		page.NextCursor = httpserver.EncodeOffsetCursor(offset + limit)
 	}
@@ -65,12 +83,7 @@ func (h *Handler) List(c *gin.Context) {
 
 // Add puts copies of a card in the collection.
 func (h *Handler) Add(c *gin.Context) {
-	var req struct {
-		CardID    string `json:"cardId"`
-		Condition string `json:"condition"`
-		Language  string `json:"language"`
-		Quantity  *int   `json:"quantity"`
-	}
+	var req AddEntryRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}
@@ -120,11 +133,7 @@ func (h *Handler) Update(c *gin.Context) {
 		h.fail(c, ErrEntryNotFound)
 		return
 	}
-	var req struct {
-		Quantity  *int    `json:"quantity"`
-		Condition *string `json:"condition"`
-		Language  *string `json:"language"`
-	}
+	var req UpdateEntryRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}

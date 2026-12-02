@@ -37,6 +37,11 @@ func New(logger *slog.Logger) *gin.Engine {
 	return engine
 }
 
+// HealthResponse is the body of GET /healthz.
+type HealthResponse struct {
+	Status string `json:"status" example:"ok"`
+}
+
 // Health answers 200 when the database answers.
 func Health(db Pinger) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -45,7 +50,7 @@ func Health(db Pinger) gin.HandlerFunc {
 			WriteProblem(c, http.StatusServiceUnavailable, "database_unavailable", "")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		c.JSON(http.StatusOK, HealthResponse{Status: "ok"})
 	}
 }
 

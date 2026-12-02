@@ -1,30 +1,16 @@
 package app
 
 import (
-	"io"
-	"log/slog"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
-
-	"github.com/neovenise/neocollects-api/internal/auth"
-	catalogapi "github.com/neovenise/neocollects-api/internal/catalog/api"
-	"github.com/neovenise/neocollects-api/internal/collection"
-	"github.com/neovenise/neocollects-api/internal/lists"
 )
 
 func TestTheRouteTableIsTheAPIOfDocsAPIMD(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	engine := gin.New()
-	Routes(engine, Handlers{
-		Health:     func(*gin.Context) {},
-		Catalog:    catalogapi.NewHandler(nil, catalogapi.NewImageURLs(""), logger),
-		Auth:       auth.NewHandler(nil, logger),
-		Collection: collection.NewHandler(nil, logger),
-		Lists:      lists.NewHandler(nil, logger),
-	})
+	Routes(newDocs(engine, false), describedHandlers())
 
 	var got []string
 	for _, r := range engine.Routes() {

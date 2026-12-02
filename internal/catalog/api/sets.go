@@ -13,11 +13,11 @@ func (h *Handler) Regions(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	out := make([]regionJSON, 0, len(regions))
+	out := make([]Region, 0, len(regions))
 	for _, r := range regions {
-		out = append(out, regionJSON{Code: r.Code, Languages: r.Languages})
+		out = append(out, Region{Code: r.Code, Languages: r.Languages})
 	}
-	httpserver.WriteCachedJSON(c, listJSON[regionJSON]{Items: out}, cacheAge)
+	httpserver.WriteCachedJSON(c, List[Region]{Items: out}, cacheAge)
 }
 
 // Blocks returns a region's blocks, newest first.
@@ -27,11 +27,11 @@ func (h *Handler) Blocks(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	out := make([]blockJSON, 0, len(blocks))
+	out := make([]Block, 0, len(blocks))
 	for _, b := range blocks {
-		out = append(out, blockJSON{ID: b.ID, Name: b.Name})
+		out = append(out, Block{ID: b.ID, Name: b.Name})
 	}
-	httpserver.WriteCachedJSON(c, listJSON[blockJSON]{Items: out}, cacheAge)
+	httpserver.WriteCachedJSON(c, List[Block]{Items: out}, cacheAge)
 }
 
 // Sets returns every set, grouped by block.
@@ -45,11 +45,11 @@ func (h *Handler) Sets(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	out := make([]setJSON, 0, len(sets))
+	out := make([]Set, 0, len(sets))
 	for _, s := range sets {
-		out = append(out, h.setJSON(s))
+		out = append(out, h.toSet(s))
 	}
-	httpserver.WriteCachedJSON(c, listJSON[setJSON]{Items: out}, cacheAge)
+	httpserver.WriteCachedJSON(c, List[Set]{Items: out}, cacheAge)
 }
 
 // Set returns one set.
@@ -59,7 +59,7 @@ func (h *Handler) Set(c *gin.Context) {
 		h.notFoundOr(c, err, "set_not_found")
 		return
 	}
-	httpserver.WriteCachedJSON(c, h.setJSON(s), cacheAge)
+	httpserver.WriteCachedJSON(c, h.toSet(s), cacheAge)
 }
 
 // SetCards returns every card of a set in printed order.
@@ -69,5 +69,5 @@ func (h *Handler) SetCards(c *gin.Context) {
 		h.notFoundOr(c, err, "set_not_found")
 		return
 	}
-	httpserver.WriteCachedJSON(c, listJSON[cardSummaryJSON]{Items: h.cardSummaries(cards)}, cacheAge)
+	httpserver.WriteCachedJSON(c, List[CardSummary]{Items: h.cardSummaries(cards)}, cacheAge)
 }

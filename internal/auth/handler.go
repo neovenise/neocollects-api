@@ -15,6 +15,35 @@ import (
 
 const maxBody = 8 << 10
 
+// RegisterRequest is the body of POST /v1/auth/register.
+type RegisterRequest struct {
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	InviteCode string `json:"inviteCode"`
+}
+
+// LoginRequest is the body of POST /v1/auth/login.
+type LoginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// RefreshTokenRequest is the body of the refresh and logout routes.
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refreshToken"`
+}
+
+// ChangePasswordRequest is the body of PUT /v1/me/password.
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
+// DeleteAccountRequest is the body of DELETE /v1/me.
+type DeleteAccountRequest struct {
+	Password string `json:"password"`
+}
+
 type Handler struct {
 	service *Service
 	logger  *slog.Logger
@@ -24,34 +53,32 @@ func NewHandler(service *Service, logger *slog.Logger) *Handler {
 	return &Handler{service: service, logger: logger}
 }
 
-type userJSON struct {
+// UserResponse is the signed-in account.
+type UserResponse struct {
 	ID        string    `json:"id"`
 	Username  string    `json:"username"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-type sessionJSON struct {
-	AccessToken  string   `json:"accessToken"`
-	RefreshToken string   `json:"refreshToken"`
-	ExpiresIn    int      `json:"expiresIn"`
-	User         userJSON `json:"user"`
+// SessionResponse is a pair of tokens with their account.
+type SessionResponse struct {
+	AccessToken  string       `json:"accessToken"`
+	RefreshToken string       `json:"refreshToken"`
+	ExpiresIn    int          `json:"expiresIn"`
+	User         UserResponse `json:"user"`
 }
 
-func toUserJSON(u User) userJSON {
-	return userJSON{ID: u.ID, Username: u.Username, CreatedAt: u.CreatedAt.UTC()}
+func toUserJSON(u User) UserResponse {
+	return UserResponse{ID: u.ID, Username: u.Username, CreatedAt: u.CreatedAt.UTC()}
 }
 
-func toSessionJSON(s Session) sessionJSON {
-	return sessionJSON{AccessToken: s.AccessToken, RefreshToken: s.RefreshToken, ExpiresIn: s.ExpiresIn, User: toUserJSON(s.User)}
+func toSessionJSON(s Session) SessionResponse {
+	return SessionResponse{AccessToken: s.AccessToken, RefreshToken: s.RefreshToken, ExpiresIn: s.ExpiresIn, User: toUserJSON(s.User)}
 }
 
 // Register creates an account and returns its tokens.
 func (h *Handler) Register(c *gin.Context) {
-	var req struct {
-		Username   string `json:"username"`
-		Password   string `json:"password"`
-		InviteCode string `json:"inviteCode"`
-	}
+	var req RegisterRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}
@@ -66,10 +93,7 @@ func (h *Handler) Register(c *gin.Context) {
 
 // Login checks the password and returns new tokens.
 func (h *Handler) Login(c *gin.Context) {
-	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
+	var req LoginRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}
@@ -84,9 +108,7 @@ func (h *Handler) Login(c *gin.Context) {
 
 // Refresh swaps a refresh token for a new pair.
 func (h *Handler) Refresh(c *gin.Context) {
-	var req struct {
-		RefreshToken string `json:"refreshToken"`
-	}
+	var req RefreshTokenRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}
@@ -101,9 +123,7 @@ func (h *Handler) Refresh(c *gin.Context) {
 
 // Logout ends the session of a refresh token.
 func (h *Handler) Logout(c *gin.Context) {
-	var req struct {
-		RefreshToken string `json:"refreshToken"`
-	}
+	var req RefreshTokenRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}
@@ -127,10 +147,7 @@ func (h *Handler) Me(c *gin.Context) {
 
 // ChangePassword sets a new password and signs other devices out.
 func (h *Handler) ChangePassword(c *gin.Context) {
-	var req struct {
-		CurrentPassword string `json:"currentPassword"`
-		NewPassword     string `json:"newPassword"`
-	}
+	var req ChangePasswordRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}
@@ -143,9 +160,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 
 // DeleteAccount removes the account after checking its password.
 func (h *Handler) DeleteAccount(c *gin.Context) {
-	var req struct {
-		Password string `json:"password"`
-	}
+	var req DeleteAccountRequest
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}

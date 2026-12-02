@@ -1,0 +1,2173 @@
+openapi: 3.1.2
+info:
+  title: NeoCollects API
+  description: 'Server of the NeoCollects app: Pokémon card catalog, collection and lists. Errors are application/problem+json with a stable `code`.'
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      tags:
+        - system
+      summary: Health check
+      description: Checks that the API and its database answer.
+      operationId: getHealth
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/auth/login:
+    post:
+      tags:
+        - auth
+      summary: Log in
+      description: Sign in with a username and password.
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/auth/logout:
+    post:
+      tags:
+        - auth
+      summary: Log out
+      description: End the session of a refresh token.
+      operationId: logout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/auth/refresh:
+    post:
+      tags:
+        - auth
+      summary: Refresh session
+      description: Swap a refresh token for a new pair.
+      operationId: refreshSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/auth/register:
+    post:
+      tags:
+        - auth
+      summary: Register
+      description: Create an account with an invite code.
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/blocks:
+    get:
+      tags:
+        - catalog
+      summary: List blocks
+      description: Blocks of a region, newest first.
+      operationId: listBlocks
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockList'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/cards:
+    get:
+      tags:
+        - catalog
+      summary: Search cards
+      description: Filtered search, one page at a time.
+      operationId: searchCards
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+            default: 50
+            maximum: 200.0
+            minimum: 1.0
+        - name: cursor
+          in: query
+          description: Opaque cursor from a previous page's nextCursor.
+          schema:
+            description: Opaque cursor from a previous page's nextCursor.
+            type: string
+        - name: name
+          in: query
+          description: Part of the name.
+          schema:
+            description: Part of the name.
+            type: string
+            maxLength: 100
+        - name: exactName
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: illustrator
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: number
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 0.0
+        - name: setSize
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 0.0
+        - name: ids
+          in: query
+          description: Comma-separated card ids, at most 100.
+          schema:
+            description: Comma-separated card ids, at most 100.
+            type: string
+        - name: setId
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: rarity
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: category
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: type
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: stage
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: trainerType
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: regulationMark
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSummaryPage'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/cards/facets:
+    get:
+      tags:
+        - catalog
+      summary: Card facets
+      description: Number of cards per filter value.
+      operationId: getCardFacets
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facets'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/cards/{cardId}:
+    get:
+      tags:
+        - catalog
+      summary: Get a card
+      description: One card with its set and price.
+      operationId: getCard
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/cards/{cardId}/foil:
+    get:
+      tags:
+        - catalog
+      summary: Get card foil
+      description: Foil look and pictures of a card.
+      operationId: getCardFoil
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Foil'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/cards/{cardId}/price-history:
+    get:
+      tags:
+        - catalog
+      summary: Get price history
+      description: A card's price points over a period.
+      operationId: getCardPriceHistory
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricePointList'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/catalog/snapshot:
+    get:
+      tags:
+        - catalog
+      summary: Get catalog snapshot
+      description: A region's sets and cards for offline use. Compact and gzip-friendly. Answers 304 when If-None-Match is current.
+      operationId: getCatalogSnapshot
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '304':
+          description: Not Modified
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/me:
+    get:
+      tags:
+        - auth
+      summary: Get my account
+      description: The signed-in account.
+      operationId: getMe
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+    delete:
+      tags:
+        - auth
+      summary: Delete account
+      description: Delete the account after checking its password.
+      operationId: deleteAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+  /v1/me/collection/entries:
+    get:
+      tags:
+        - collection
+      summary: List entries
+      description: A page of the collection.
+      operationId: listCollectionEntries
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+            default: 50
+            maximum: 200.0
+            minimum: 1.0
+        - name: cursor
+          in: query
+          description: Opaque cursor from a previous page's nextCursor.
+          schema:
+            description: Opaque cursor from a previous page's nextCursor.
+            type: string
+        - name: setId
+          in: query
+          description: Only the entries of this set.
+          schema:
+            description: Only the entries of this set.
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryPage'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+    post:
+      tags:
+        - collection
+      summary: Add an entry
+      description: Add copies of a card, merging with an identical entry. Answers 201 for a new entry and 200 when merged or replayed. Send an Idempotency-Key to make a retry safe.
+      operationId: addCollectionEntry
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          schema:
+            type: string
+            maxLength: 128
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddEntryRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+  /v1/me/collection/entries/{entryID}:
+    delete:
+      tags:
+        - collection
+      summary: Delete an entry
+      description: Delete an entry
+      operationId: deleteCollectionEntry
+      parameters:
+        - name: entryID
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+    patch:
+      tags:
+        - collection
+      summary: Update an entry
+      description: Change an entry's quantity, condition or language.
+      operationId: updateCollectionEntry
+      parameters:
+        - name: entryID
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEntryRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+  /v1/me/collection/summary:
+    get:
+      tags:
+        - collection
+      summary: Get summary
+      description: The collection's totals at today's prices.
+      operationId: getCollectionSummary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+  /v1/me/lists:
+    get:
+      tags:
+        - lists
+      summary: List lists
+      description: The user's lists.
+      operationId: listLists
+      parameters:
+        - name: include
+          in: query
+          description: Add the cards of each list.
+          schema:
+            description: Add the cards of each list.
+            type: string
+            enum:
+              - cards
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListsResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+    post:
+      tags:
+        - lists
+      summary: Create a list
+      description: Create a list
+      operationId: createList
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NameRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/List'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+  /v1/me/lists/{listID}:
+    delete:
+      tags:
+        - lists
+      summary: Delete a list
+      description: Delete a list
+      operationId: deleteList
+      parameters:
+        - name: listID
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+    patch:
+      tags:
+        - lists
+      summary: Rename a list
+      description: Rename a list
+      operationId: renameList
+      parameters:
+        - name: listID
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NameRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/List'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+  /v1/me/lists/{listID}/cards/{cardID}:
+    put:
+      tags:
+        - lists
+      summary: Put a card in a list
+      description: Without a body, adds the card and leaves an existing quantity alone. With a quantity, sets it.
+      operationId: putListCard
+      parameters:
+        - name: listID
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cardID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutCardRequest'
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+    delete:
+      tags:
+        - lists
+      summary: Remove a card from a list
+      description: Remove a card from a list
+      operationId: removeListCard
+      parameters:
+        - name: listID
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cardID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+  /v1/me/password:
+    put:
+      tags:
+        - auth
+      summary: Change password
+      description: Set a new password and sign other devices out.
+      operationId: changePassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+  /v1/regions:
+    get:
+      tags:
+        - catalog
+      summary: List regions
+      description: Print regions and their languages.
+      operationId: listRegions
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegionList'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/sets:
+    get:
+      tags:
+        - catalog
+      summary: List sets
+      description: Every set, optionally of one block.
+      operationId: listSets
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+        - name: blockId
+          in: query
+          schema:
+            type: string
+        - name: officialCount
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 0.0
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetList'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/sets/{setId}:
+    get:
+      tags:
+        - catalog
+      summary: Get a set
+      description: Get a set
+      operationId: getSet
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+        - name: setId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Set'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/sets/{setId}/cards:
+    get:
+      tags:
+        - catalog
+      summary: List set cards
+      description: Cards of a set, in printed order.
+      operationId: listSetCards
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - cn
+        - name: lang
+          in: query
+          description: Language code listed by /v1/regions.
+          schema:
+            description: Language code listed by /v1/regions.
+            type: string
+        - name: setId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardSummaryList'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  schemas:
+    AddEntryRequest:
+      type: object
+      required:
+        - cardId
+        - condition
+        - language
+      properties:
+        cardId:
+          type: string
+        condition:
+          type: string
+          enum:
+            - mint
+            - nearMint
+            - excellent
+            - good
+            - lightPlayed
+            - played
+            - poor
+        language:
+          type: string
+          enum:
+            - FR
+            - EN
+            - DE
+            - ES
+            - IT
+            - PT
+            - JA
+            - KO
+            - ZH-TW
+            - ZH-CN
+            - TH
+            - ID
+        quantity:
+          type:
+            - integer
+            - 'null'
+          format: int32
+          default: 1
+          maximum: 9999.0
+          minimum: 1.0
+    Block:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    BlockList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Block'
+    Card:
+      type: object
+      required:
+        - id
+        - localId
+        - name
+        - rarity
+        - setId
+        - set
+      properties:
+        id:
+          type: string
+        illustrator:
+          type: string
+        imageUrl:
+          type:
+            - string
+            - 'null'
+        localId:
+          type: string
+        name:
+          type: string
+        priceAverages:
+          type:
+            - object
+            - 'null'
+          properties:
+            day:
+              type:
+                - integer
+                - 'null'
+              format: int32
+            month:
+              type:
+                - integer
+                - 'null'
+              format: int32
+            week:
+              type:
+                - integer
+                - 'null'
+              format: int32
+        priceCents:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        priceCurrency:
+          type:
+            - string
+            - 'null'
+        priceUpdatedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        rarity:
+          type: string
+        set:
+          type: object
+          required:
+            - id
+            - code
+            - name
+            - blockId
+            - blockName
+            - officialCount
+            - totalCount
+            - region
+            - languages
+          properties:
+            blockId:
+              type: string
+            blockName:
+              type: string
+            code:
+              type: string
+            id:
+              type: string
+            languages:
+              type: array
+              items:
+                type: string
+            logoUrl:
+              type:
+                - string
+                - 'null'
+            name:
+              type: string
+            officialCount:
+              type: integer
+              format: int32
+            region:
+              type: string
+            releaseDate:
+              type:
+                - string
+                - 'null'
+            symbolUrl:
+              type:
+                - string
+                - 'null'
+            totalCount:
+              type: integer
+              format: int32
+        setId:
+          type: string
+        thumbUrl:
+          type:
+            - string
+            - 'null'
+    CardSummary:
+      type: object
+      required:
+        - id
+        - localId
+        - name
+        - rarity
+        - setId
+      properties:
+        id:
+          type: string
+        imageUrl:
+          type:
+            - string
+            - 'null'
+        localId:
+          type: string
+        name:
+          type: string
+        rarity:
+          type: string
+        setId:
+          type: string
+        thumbUrl:
+          type:
+            - string
+            - 'null'
+    CardSummaryList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardSummary'
+    CardSummaryPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardSummary'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+    ChangePasswordRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+    DeleteAccountRequest:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          type: string
+    Entry:
+      type: object
+      required:
+        - id
+        - cardId
+        - condition
+        - language
+        - quantity
+        - addedAt
+      properties:
+        addedAt:
+          type: string
+          format: date-time
+        cardId:
+          type: string
+        condition:
+          type: string
+        id:
+          type: string
+        language:
+          type: string
+        quantity:
+          type: integer
+          format: int32
+    EntryPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
+        nextCursor:
+          type: string
+    FacetValue:
+      type: object
+      required:
+        - value
+        - count
+      properties:
+        count:
+          type: integer
+          format: int32
+        value:
+          type: string
+    Facets:
+      type: object
+      required:
+        - rarities
+        - categories
+        - types
+        - stages
+        - trainerTypes
+        - regulationMarks
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetValue'
+        rarities:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetValue'
+        regulationMarks:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetValue'
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetValue'
+        trainerTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetValue'
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetValue'
+    Foil:
+      type: object
+      required:
+        - look
+        - frontUrl
+        - maskUrl
+      properties:
+        etchUrl:
+          type:
+            - string
+            - 'null'
+        frontUrl:
+          type: string
+        look:
+          type: string
+        maskUrl:
+          type: string
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          example: ok
+    List:
+      type: object
+      required:
+        - id
+        - kind
+        - name
+        - cardCount
+        - previewCardIds
+      properties:
+        cardCount:
+          type: integer
+          format: int32
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListCard'
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        previewCardIds:
+          type: array
+          items:
+            type: string
+    ListCard:
+      type: object
+      required:
+        - cardId
+        - quantity
+      properties:
+        cardId:
+          type: string
+        quantity:
+          type: integer
+          format: int32
+    ListsResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/List'
+    LoginRequest:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        password:
+          type: string
+        username:
+          type: string
+    NameRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          maxLength: 60
+          minLength: 1
+    PricePoint:
+      type: object
+      required:
+        - date
+        - cents
+      properties:
+        cents:
+          type: integer
+          format: int32
+        date:
+          type: string
+    PricePointList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PricePoint'
+    Problem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        status:
+          type: integer
+          format: int32
+        title:
+          type: string
+        type:
+          type: string
+    PutCardRequest:
+      type: object
+      properties:
+        quantity:
+          type:
+            - integer
+            - 'null'
+          format: int32
+          maximum: 99.0
+          minimum: 1.0
+    RefreshTokenRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+    Region:
+      type: object
+      required:
+        - code
+        - languages
+      properties:
+        code:
+          type: string
+        languages:
+          type: array
+          items:
+            type: string
+    RegionList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Region'
+    RegisterRequest:
+      type: object
+      required:
+        - username
+        - password
+        - inviteCode
+      properties:
+        inviteCode:
+          type: string
+        password:
+          type: string
+        username:
+          type: string
+    SessionResponse:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
+        - user
+      properties:
+        accessToken:
+          type: string
+        expiresIn:
+          type: integer
+          format: int32
+        refreshToken:
+          type: string
+        user:
+          type: object
+          required:
+            - id
+            - username
+            - createdAt
+          properties:
+            createdAt:
+              type: string
+              format: date-time
+            id:
+              type: string
+            username:
+              type: string
+    Set:
+      type: object
+      required:
+        - id
+        - code
+        - name
+        - blockId
+        - blockName
+        - officialCount
+        - totalCount
+        - region
+        - languages
+      properties:
+        blockId:
+          type: string
+        blockName:
+          type: string
+        code:
+          type: string
+        id:
+          type: string
+        languages:
+          type: array
+          items:
+            type: string
+        logoUrl:
+          type:
+            - string
+            - 'null'
+        name:
+          type: string
+        officialCount:
+          type: integer
+          format: int32
+        region:
+          type: string
+        releaseDate:
+          type:
+            - string
+            - 'null'
+        symbolUrl:
+          type:
+            - string
+            - 'null'
+        totalCount:
+          type: integer
+          format: int32
+    SetCount:
+      type: object
+      required:
+        - setId
+        - ownedCount
+      properties:
+        ownedCount:
+          type: integer
+          format: int32
+        setId:
+          type: string
+    SetList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Set'
+    Snapshot:
+      type: object
+      required:
+        - sets
+        - rarities
+        - cards
+      properties:
+        cards:
+          description: 'One array per card: [id, index into sets, localId, name, index into rarities].'
+          type: array
+          items:
+            type: array
+            items: {}
+        rarities:
+          type: array
+          items:
+            type: string
+        sets:
+          type: array
+          items:
+            $ref: '#/components/schemas/SnapshotSet'
+    SnapshotSet:
+      type: object
+      required:
+        - id
+        - code
+        - name
+        - blockName
+        - officialCount
+        - totalCount
+      properties:
+        blockName:
+          type: string
+        code:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        officialCount:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+    Summary:
+      type: object
+      required:
+        - totalQuantity
+        - distinctCards
+        - valueCents
+        - unpricedCards
+        - sets
+      properties:
+        distinctCards:
+          type: integer
+          format: int32
+        sets:
+          type: array
+          items:
+            $ref: '#/components/schemas/SetCount'
+        totalQuantity:
+          type: integer
+          format: int32
+        unpricedCards:
+          type: integer
+          format: int32
+        valueCents:
+          type: integer
+          format: int64
+    UpdateEntryRequest:
+      type: object
+      properties:
+        condition:
+          type:
+            - string
+            - 'null'
+          enum:
+            - mint
+            - nearMint
+            - excellent
+            - good
+            - lightPlayed
+            - played
+            - poor
+        language:
+          type:
+            - string
+            - 'null'
+          enum:
+            - FR
+            - EN
+            - DE
+            - ES
+            - IT
+            - PT
+            - JA
+            - KO
+            - ZH-TW
+            - ZH-CN
+            - TH
+            - ID
+        quantity:
+          type:
+            - integer
+            - 'null'
+          format: int32
+          maximum: 9999.0
+          minimum: 1.0
+    UserResponse:
+      type: object
+      required:
+        - id
+        - username
+        - createdAt
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+        username:
+          type: string
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: Access token from /v1/auth/login
+      scheme: Bearer

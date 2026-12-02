@@ -30,12 +30,12 @@ func do(t *testing.T, h http.Handler, method, path string) *httptest.ResponseRec
 	return rec
 }
 
-func decodeProblem(t *testing.T, rec *httptest.ResponseRecorder) problem {
+func decodeProblem(t *testing.T, rec *httptest.ResponseRecorder) Problem {
 	t.Helper()
 	if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
 		t.Fatalf("Content-Type = %q, want application/problem+json", got)
 	}
-	var p problem
+	var p Problem
 	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
 		t.Fatalf("body is not a problem: %v", err)
 	}

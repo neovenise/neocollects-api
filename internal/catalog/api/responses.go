@@ -6,17 +6,17 @@ import (
 	"github.com/neovenise/neocollects-api/internal/catalog"
 )
 
-type blockJSON struct {
+type Block struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-type regionJSON struct {
+type Region struct {
 	Code      string   `json:"code"`
 	Languages []string `json:"languages"`
 }
 
-type setJSON struct {
+type Set struct {
 	ID            string   `json:"id"`
 	Code          string   `json:"code"`
 	Name          string   `json:"name"`
@@ -31,7 +31,7 @@ type setJSON struct {
 	SymbolURL     *string  `json:"symbolUrl,omitempty"`
 }
 
-type cardSummaryJSON struct {
+type CardSummary struct {
 	ID       string  `json:"id"`
 	LocalID  string  `json:"localId"`
 	Name     string  `json:"name"`
@@ -41,47 +41,47 @@ type cardSummaryJSON struct {
 	SetID    string  `json:"setId"`
 }
 
-type cardJSON struct {
-	cardSummaryJSON
-	Set setJSON `json:"set"`
+type Card struct {
+	CardSummary
+	Set Set `json:"set"`
 
 	Illustrator    string     `json:"illustrator,omitempty"`
 	PriceCents     *int       `json:"priceCents,omitempty"`
 	PriceCurrency  *string    `json:"priceCurrency,omitempty"`
 	PriceUpdatedAt *time.Time `json:"priceUpdatedAt,omitempty"`
 
-	PriceAverages *priceAveragesJSON `json:"priceAverages,omitempty"`
+	PriceAverages *PriceAverages `json:"priceAverages,omitempty"`
 }
 
-type priceAveragesJSON struct {
+type PriceAverages struct {
 	Day   *int `json:"day,omitempty"`
 	Week  *int `json:"week,omitempty"`
 	Month *int `json:"month,omitempty"`
 }
 
-type foilJSON struct {
+type Foil struct {
 	Look     string  `json:"look"`
 	FrontURL string  `json:"frontUrl"`
 	MaskURL  string  `json:"maskUrl"`
 	EtchURL  *string `json:"etchUrl,omitempty"`
 }
 
-type pricePointJSON struct {
+type PricePoint struct {
 	Date  string `json:"date"`
 	Cents int    `json:"cents"`
 }
 
-type listJSON[T any] struct {
+type List[T any] struct {
 	Items []T `json:"items"`
 }
 
-type pageJSON[T any] struct {
+type Page[T any] struct {
 	Items      []T     `json:"items"`
 	NextCursor *string `json:"nextCursor"`
 }
 
-func (h *Handler) setJSON(s catalog.SetRow) setJSON {
-	out := setJSON{
+func (h *Handler) toSet(s catalog.SetRow) Set {
+	out := Set{
 		ID: s.ID, Code: s.Code, Name: s.Name, BlockID: s.BlockID, BlockName: s.BlockName,
 		OfficialCount: s.OfficialCount, TotalCount: s.TotalCount,
 		LogoURL: h.urls.SetLogo(s), SymbolURL: h.urls.SetSymbol(s),
@@ -94,15 +94,15 @@ func (h *Handler) setJSON(s catalog.SetRow) setJSON {
 	return out
 }
 
-func (h *Handler) cardSummary(c catalog.CardRow) cardSummaryJSON {
+func (h *Handler) cardSummary(c catalog.CardRow) CardSummary {
 	image, thumb := h.urls.Card(c)
-	return cardSummaryJSON{
+	return CardSummary{
 		ID: c.ID, LocalID: c.LocalID, Name: c.Name, Rarity: c.Rarity, ImageURL: image, ThumbURL: thumb, SetID: c.SetID,
 	}
 }
 
-func (h *Handler) cardSummaries(cards []catalog.CardRow) []cardSummaryJSON {
-	out := make([]cardSummaryJSON, 0, len(cards))
+func (h *Handler) cardSummaries(cards []catalog.CardRow) []CardSummary {
+	out := make([]CardSummary, 0, len(cards))
 	for _, c := range cards {
 		out = append(out, h.cardSummary(c))
 	}

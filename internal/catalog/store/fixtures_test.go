@@ -10,7 +10,7 @@ import (
 	"github.com/neovenise/neocollects-api/internal/catalog"
 )
 
-// The catalog is written by neocollects-images: these rows stand in for its import, for the read queries only.
+// The catalog is written by neocollects-importer: these rows stand in for its import, for the read queries only.
 type fixtures struct{ tx pgx.Tx }
 
 func newFixtures(tx pgx.Tx) *fixtures { return &fixtures{tx: tx} }
@@ -106,7 +106,7 @@ func price(cardID string, cents int, day string) fxPrice {
 	return fxPrice{CardID: cardID, Cents: cents, Currency: "EUR", UpdatedAt: t.Add(22 * time.Hour)}
 }
 
-// setImageKeys records the pictures that neocollects-images copied for a card.
+// setImageKeys records the pictures that neocollects-importer copied for a card.
 func setImageKeys(t *testing.T, tx pgx.Tx, cardID, imageKey, thumbKey, hash string) {
 	t.Helper()
 	if _, err := tx.Exec(context.Background(), `UPDATE cards SET image_key = $2, thumb_key = $3, image_source_hash = $4 WHERE id = $1`, cardID, imageKey, thumbKey, hash); err != nil {

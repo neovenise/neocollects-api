@@ -21,7 +21,8 @@ func NewServer(cfg *config.Config, pool *pgxpool.Pool, logger *slog.Logger) (htt
 		return nil, err
 	}
 	engine := httpserver.New(logger)
-	Routes(engine, Handlers{
+	// The docs page is served in debug mode only.
+	Routes(newDocs(engine, cfg.Debug), Handlers{
 		Health:     httpserver.Health(pool),
 		Catalog:    catalogapi.NewHandler(store.NewQueries(pool), catalogapi.NewImageURLs(cfg.ImagesBaseURL), logger),
 		Auth:       auth.NewHandler(accounts, logger),

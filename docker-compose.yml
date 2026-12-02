@@ -30,10 +30,10 @@ services:
       start_period: 60s
       start_interval: 2s
 
-  # Fills the catalog (../neocollects-images): every night the cards and prices, then their pictures and foils.
+  # Fills the catalog (../neocollects-importer): every night the cards and prices, then their pictures and foils.
   importer:
     build:
-      context: ../neocollects-images
+      context: ../neocollects-importer
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://${DB_USER:-neocollects}:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/${DB_NAME:-neocollects}?sslmode=disable

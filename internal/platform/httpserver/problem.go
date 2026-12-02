@@ -7,7 +7,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type problem struct {
+// Problem is the problem+json body of every error.
+type Problem struct {
 	Type   string `json:"type"`
 	Title  string `json:"title"`
 	Status int    `json:"status"`
@@ -17,7 +18,7 @@ type problem struct {
 
 // WriteProblem answers with a problem+json error and aborts.
 func WriteProblem(c *gin.Context, status int, code, detail string) {
-	body, err := json.Marshal(problem{
+	body, err := json.Marshal(Problem{
 		Type:   "about:blank",
 		Title:  http.StatusText(status),
 		Status: status,
