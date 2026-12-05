@@ -7,8 +7,8 @@ import (
 
 func TestPatchingChangesTheEntryAndMergesWhenItBecomesAnExistingOne(t *testing.T) {
 	a := newAPI(t)
-	mint := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 2)))
-	played := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "played", "FR", 1)))
+	mint := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 2)))
+	played := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "played", "fr", 1)))
 
 	qty := a.call(a.ann, "PATCH", "/v1/me/collection/entries/"+played["id"].(string), `{"quantity": 4}`)
 	merge := a.call(a.ann, "PATCH", "/v1/me/collection/entries/"+played["id"].(string), `{"condition": "mint"}`)
@@ -27,7 +27,7 @@ func TestPatchingChangesTheEntryAndMergesWhenItBecomesAnExistingOne(t *testing.T
 
 func TestPatchingValidatesAndNeedsSomethingToChange(t *testing.T) {
 	a := newAPI(t)
-	e := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 1)))
+	e := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 1)))
 	url := "/v1/me/collection/entries/" + e["id"].(string)
 	cases := []struct {
 		body   string
@@ -39,6 +39,8 @@ func TestPatchingValidatesAndNeedsSomethingToChange(t *testing.T) {
 		{`{"quantity": 0}`, 422, "invalid_quantity"},
 		{`{"condition": "shiny"}`, 422, "invalid_condition"},
 		{`{"language": "french"}`, 422, "invalid_language"},
+		{`{"language": "ja"}`, 422, "invalid_language"},
+		{`{"variantId": "holo"}`, 422, "unknown_variant"},
 	}
 	for _, c := range cases {
 		rec := a.call(a.ann, "PATCH", url, c.body)
@@ -50,7 +52,7 @@ func TestPatchingValidatesAndNeedsSomethingToChange(t *testing.T) {
 
 func TestAnotherAccountsEntryAnAbsentOneAndAMalformedIdAreAllNotFound(t *testing.T) {
 	a := newAPI(t)
-	e := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 1)))
+	e := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 1)))
 	annsURL := "/v1/me/collection/entries/" + e["id"].(string)
 
 	for name, url := range map[string]string{
@@ -70,7 +72,7 @@ func TestAnotherAccountsEntryAnAbsentOneAndAMalformedIdAreAllNotFound(t *testing
 
 func TestDeleteAnswers204(t *testing.T) {
 	a := newAPI(t)
-	e := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 1)))
+	e := decodeObject(t, a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 1)))
 
 	rec := a.call(a.ann, "DELETE", "/v1/me/collection/entries/"+e["id"].(string), "")
 

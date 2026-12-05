@@ -1,47 +1,90 @@
 package catalog
 
-import "time"
+import "encoding/json"
 
-type BlockRow struct {
-	ID   string
-	Name string
+type RegionRow struct {
+	Code      string
+	Catalogs  []CatalogRow
+	Languages []string
+}
+
+type CatalogRow struct {
+	ID, Region, Language, Short string
+}
+
+type EraRow struct {
+	ID, Catalog, Name, EnglishName string
 }
 
 type SetRow struct {
-	ID            string
-	Code          string
-	Name          string
-	BlockID       string
-	BlockName     string
-	OfficialCount int
-	TotalCount    int
-	ReleaseDate   *time.Time
-	LogoKey       *string
-	SymbolKey     *string
-	Region        string
-	Languages     []string
+	ID, Catalog, Region         string
+	Name, EnglishName           string
+	EraID, EraName, Type        string
+	Code, PrintedCode           string
+	PrintedTotal, ActualTotal   *int
+	CardCount                   int
+	Released                    string
+	LogoKey, SymbolKey, BackKey *string
+}
+
+// SetDetailRow is a set with its links to other sets.
+type SetDetailRow struct {
+	SetRow
+	Links []SetLinkRow
+}
+
+type SetLinkRow struct {
+	SetID, Catalog, Relation, Direction string
+	SameCardCount                       int
+	Loaded                              bool // the other set is in this catalog
 }
 
 type CardRow struct {
-	ID       string
-	SetID    string
-	LocalID  string
-	Name     string
-	Rarity   string
-	ImageKey *string
-	ThumbKey *string
+	SetID, ID                  string
+	Name, EnglishName          string
+	NumberPrinted, NumberShort string
+	Rarity, CardType           string
+	ImageKey, ThumbKey         *string
 }
 
+// CardDetailRow is everything one card's page shows.
 type CardDetailRow struct {
 	CardRow
-	Set SetRow
+	Set                         SetRow
+	Subtitle, EnglishSubtitle   string
+	Language, Released, Credit  string
+	DefaultVariant              string
+	HP                          *int
+	Types                       []string
+	Stage, Subtype, EvolvesFrom string
+	Text                        json.RawMessage // CardCorpus's printed text, as it is
+	Artists                     []ArtistRow
+	Species                     []SpeciesRow
+	Variants                    []VariantRow
+	Links                       []CardLinkRow
+	Foil                        *FoilRow
+}
 
-	Illustrator    string
-	PriceCents     *int
-	PriceCurrency  *string
-	PriceUpdatedAt *time.Time
+type ArtistRow struct{ ID, Name string }
 
-	PriceAvg1Cents, PriceAvg7Cents, PriceAvg30Cents *int
+type SpeciesRow struct {
+	Dex   int
+	Name  string
+	Forms []string
+}
+
+type VariantRow struct {
+	ID, Name, Role                   string
+	Finish, Material, Edition, Stamp string
+	ErrorState, SerialCode           string
+	ImageKey, ThumbKey               *string
+}
+
+// CardLinkRow is another print: a counterpart in another catalog, a reprint, a parallel.
+type CardLinkRow struct {
+	Kind, SetID, CardID, Catalog string
+	Differs                      []string
+	Card                         *CardRow // nil when that card is not in this catalog
 }
 
 type FoilRow struct {
@@ -51,7 +94,7 @@ type FoilRow struct {
 	EtchKey  *string
 }
 
-type PricePointRow struct {
-	Day   string
-	Cents int
+type WordRow struct {
+	Kind, Value, Label, Tier string
+	Rank                     *int
 }

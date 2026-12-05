@@ -1,18 +1,12 @@
 package catalog
 
 type SnapshotSet struct {
-	ID            string
-	Code          string
-	Name          string
-	BlockName     string
-	OfficialCount int
-	TotalCount    int
+	ID, Catalog, Code, PrintedCode string
+	Name, EraName                  string
+	PrintedTotal                   *int
+	CardCount                      int
 }
 
 type SnapshotCard struct {
-	ID      string
-	SetID   string
-	LocalID string
-	Name    string
-	Rarity  string
+	SetID, ID, Number, Name, EnglishName, Rarity string
 }

@@ -25,13 +25,13 @@ func TestEveryRouteNeedsAnAccount(t *testing.T) {
 
 func TestEachAccountSeesOnlyItsOwnCollection(t *testing.T) {
 	a := newAPI(t)
-	a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 5))
-	a.call(a.bob, "POST", "/v1/me/collection/entries", body(gamma, "mint", "EN", 1))
+	a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 5))
+	a.call(a.bob, "POST", "/v1/me/collection/entries", body(gamma, "mint", "en", 1))
 
 	annList := decodeObject(t, a.call(a.ann, "GET", "/v1/me/collection/entries", ""))["items"].([]any)
 	bobList := decodeObject(t, a.call(a.bob, "GET", "/v1/me/collection/entries", ""))["items"].([]any)
 
-	if len(annList) != 1 || annList[0].(map[string]any)["cardId"] != alpha || len(bobList) != 1 || bobList[0].(map[string]any)["cardId"] != gamma {
+	if len(annList) != 1 || annList[0].(map[string]any)["cardId"] != alpha.id || len(bobList) != 1 || bobList[0].(map[string]any)["cardId"] != gamma.id {
 		t.Errorf("ann sees %v, bob sees %v", annList, bobList)
 	}
 }

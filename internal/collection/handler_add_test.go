@@ -16,20 +16,22 @@ func TestAddingAnswers201ThenMergesWith200AndNeverCaches(t *testing.T) {
 		t.Fatalf("status %d then %d, want 201 then 200 (%s)", created.Code, merged.Code, merged.Body.String())
 	}
 	e := decodeObject(t, merged)
-	if e["quantity"] != float64(3) || e["language"] != "FR" || e["cardId"] != alpha || e["condition"] != "nearMint" || e["id"] == "" || e["addedAt"] == "" {
-		t.Errorf("entry = %v (language is stored in capitals, the second add merged into the first)", e)
+	if e["quantity"] != float64(3) || e["language"] != "fr" || e["setId"] != alpha.set || e["cardId"] != alpha.id ||
+		e["variantId"] != "normal" || e["condition"] != "nearMint" || e["id"] == "" || e["addedAt"] == "" {
+		t.Errorf("entry = %v (the language is the region's spelling, the second add merged into the first)", e)
 	}
 	if cc := created.Header().Get("Cache-Control"); !strings.Contains(cc, "private") || !strings.Contains(cc, "no-store") {
 		t.Errorf("Cache-Control = %q: a collection is personal", cc)
 	}
 }
 
-func TestAddingDefaultsTheQuantityToOne(t *testing.T) {
+func TestAddingDefaultsTheQuantityVariantAndLanguage(t *testing.T) {
 	a := newAPI(t)
 
-	rec := a.call(a.ann, "POST", "/v1/me/collection/entries", `{"cardId":"`+alpha+`","condition":"mint","language":"FR"}`)
+	rec := a.call(a.ann, "POST", "/v1/me/collection/entries", `{"setId":"zzjp/one","cardId":"1","condition":"mint"}`)
 
-	if rec.Code != http.StatusCreated || decodeObject(t, rec)["quantity"] != float64(1) {
+	e := decodeObject(t, rec)
+	if rec.Code != http.StatusCreated || e["quantity"] != float64(1) || e["variantId"] != "normal" || e["language"] != "ja" {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -42,18 +44,17 @@ func TestAddingValidatesWhatItIsGiven(t *testing.T) {
 		code       string
 	}{
 		{"not json", `nope`, 400, "invalid_body"},
-		{"no card", `{"condition":"mint","language":"FR"}`, 422, "unknown_card"},
-		{"unknown card", body("nope-1", "mint", "FR", 1), 422, "unknown_card"},
-		{"digital card", body(digital, "mint", "FR", 1), 422, "unknown_card"},
-		{"condition", body(alpha, "pristine", "FR", 1), 422, "invalid_condition"},
-		{"no condition", `{"cardId":"` + alpha + `","language":"FR"}`, 422, "invalid_condition"},
-		{"language", body(alpha, "mint", "FRA", 1), 422, "invalid_language"},
-		{"language digits", body(alpha, "mint", "F1", 1), 422, "invalid_language"},
-		{"unlisted language", body(alpha, "mint", "XX", 1), 422, "invalid_language"},
-		{"chinese without a script", body(alpha, "mint", "ZH", 1), 422, "invalid_language"},
-		{"quantity zero", body(alpha, "mint", "FR", 0), 422, "invalid_quantity"},
-		{"quantity negative", body(alpha, "mint", "FR", -3), 422, "invalid_quantity"},
-		{"quantity huge", body(alpha, "mint", "FR", MaxQuantity+1), 422, "invalid_quantity"},
+		{"no card", `{"condition":"mint","language":"fr"}`, 422, "unknown_card"},
+		{"no set", `{"cardId":"1","condition":"mint"}`, 422, "unknown_card"},
+		{"unknown card", body(cardKey{"zzfr/one", "9"}, "mint", "fr", 1), 422, "unknown_card"},
+		{"unknown variant", `{"setId":"zzfr/one","cardId":"2","variantId":"reverse","condition":"mint"}`, 422, "unknown_variant"},
+		{"condition", body(alpha, "pristine", "fr", 1), 422, "invalid_condition"},
+		{"no condition", `{"setId":"zzfr/one","cardId":"1","language":"fr"}`, 422, "invalid_condition"},
+		{"another region's language", body(alpha, "mint", "ja", 1), 422, "invalid_language"},
+		{"unlisted language", body(alpha, "mint", "xx", 1), 422, "invalid_language"},
+		{"quantity zero", body(alpha, "mint", "fr", 0), 422, "invalid_quantity"},
+		{"quantity negative", body(alpha, "mint", "fr", -3), 422, "invalid_quantity"},
+		{"quantity huge", body(alpha, "mint", "fr", MaxQuantity+1), 422, "invalid_quantity"},
 	}
 	for _, c := range cases {
 		rec := a.call(a.ann, "POST", "/v1/me/collection/entries", c.body)
@@ -66,21 +67,11 @@ func TestAddingValidatesWhatItIsGiven(t *testing.T) {
 	}
 }
 
-func TestEveryListedLanguageIsStored(t *testing.T) {
-	a := newAPI(t)
-	for language := range languages {
-		rec := a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", strings.ToLower(language), 1))
-		if rec.Code != http.StatusCreated || decodeObject(t, rec)["language"] != language {
-			t.Fatalf("%s: %d %s", language, rec.Code, rec.Body.String())
-		}
-	}
-}
-
 func TestMergingOverTheMaximumAnswers422(t *testing.T) {
 	a := newAPI(t)
-	a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", MaxQuantity))
+	a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", MaxQuantity))
 
-	rec := a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 1))
+	rec := a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 1))
 
 	if rec.Code != 422 || decodeObject(t, rec)["code"] != "quantity_too_large" {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
@@ -91,9 +82,9 @@ func TestARetriedPostWithAnIdempotencyKeyIsAnsweredAgainWithoutAddingTwice(t *te
 	a := newAPI(t)
 	key := []string{"Idempotency-Key", "5f0c-retry"}
 
-	first := a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 2), key...)
+	first := a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 2), key...)
 
-	retry := a.call(a.ann, "POST", "/v1/me/collection/entries", `{ "quantity": 2, "language": "FR", "condition": "mint", "cardId": "`+alpha+`" }`, key...)
+	retry := a.call(a.ann, "POST", "/v1/me/collection/entries", `{ "quantity": 2, "language": "fr", "condition": "mint", "cardId": "1", "setId": "zzfr/one" }`, key...)
 
 	if first.Code != 201 || retry.Code != 201 || retry.Header().Get("Idempotent-Replayed") != "true" || first.Header().Get("Idempotent-Replayed") != "" {
 		t.Fatalf("first %d, retry %d replayed=%q", first.Code, retry.Code, retry.Header().Get("Idempotent-Replayed"))
@@ -108,10 +99,10 @@ func TestARetriedPostWithAnIdempotencyKeyIsAnsweredAgainWithoutAddingTwice(t *te
 
 func TestAKeyReusedForAnotherRequestAnswers422AndABadKeyAnswers400(t *testing.T) {
 	a := newAPI(t)
-	a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 1), "Idempotency-Key", "k")
+	a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 1), "Idempotency-Key", "k")
 
-	reused := a.call(a.ann, "POST", "/v1/me/collection/entries", body(gamma, "mint", "FR", 1), "Idempotency-Key", "k")
-	bad := a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "FR", 1), "Idempotency-Key", strings.Repeat("k", 129))
+	reused := a.call(a.ann, "POST", "/v1/me/collection/entries", body(gamma, "mint", "fr", 1), "Idempotency-Key", "k")
+	bad := a.call(a.ann, "POST", "/v1/me/collection/entries", body(alpha, "mint", "fr", 1), "Idempotency-Key", strings.Repeat("k", 129))
 
 	if reused.Code != 422 || decodeObject(t, reused)["code"] != "idempotency_key_reused" {
 		t.Errorf("reused: %d %s", reused.Code, reused.Body.String())

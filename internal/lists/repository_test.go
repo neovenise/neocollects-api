@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -34,7 +35,8 @@ func TestMain(m *testing.M) {
 }
 
 const (
-	alpha, beta, gamma, digital = "zzl1-001", "zzl1-002", "zzl1-003", "zzld-001"
+	// Cards as their API path: catalog/set/card.
+	alpha, beta, gamma = "zzl/one/1", "zzl/one/2", "zzl/one/3"
 )
 
 func newTx(t *testing.T) pgx.Tx {
@@ -47,12 +49,14 @@ func newTx(t *testing.T) pgx.Tx {
 		t.Fatalf("begin: %v", err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
-	mustExec(t, tx, `INSERT INTO blocks (id, name, position, is_digital) VALUES ('zzl', 'Test', 0, false), ('zzld', 'Test digital', 0, true)`)
-	mustExec(t, tx, `INSERT INTO sets (id, name, block_id, official_count, total_count) VALUES
-		('zzl1', 'Test one', 'zzl', 3, 3), ('zzld', 'Test digital', 'zzld', 1, 1)`)
-	mustExec(t, tx, `INSERT INTO cards (id, set_id, local_id, local_number, name, name_search, rarity) VALUES
-		('zzl1-001', 'zzl1', '001', 1, 'Alpha', 'alpha', ''), ('zzl1-002', 'zzl1', '002', 2, 'Beta', 'beta', ''),
-		('zzl1-003', 'zzl1', '003', 3, 'Gamma', 'gamma', ''), ('zzld-001', 'zzld', '001', 1, 'Digital', 'digital', '')`)
+	mustExec(t, tx, `
+		INSERT INTO catalogs (id, region_code, language, position) VALUES ('zzl', 'intl', 'fr', 1);
+		INSERT INTO sets (id, catalog_id, position, name, english_name, type, language, card_count, raw)
+		  VALUES ('zzl/one', 'zzl', 1, 'Un', 'One', 'expansion', 'fr', 3, '{}');
+		INSERT INTO cards (set_id, id, position, name, english_name, name_search, number_short, language, released_sort, default_variant, raw) VALUES
+		  ('zzl/one', '1', 1, 'Alpha', 'Alpha', 'alpha', '1', 'fr', '', 'normal', '{}'),
+		  ('zzl/one', '2', 2, 'Beta', 'Beta', 'beta', '2', 'fr', '', 'normal', '{}'),
+		  ('zzl/one', '3', 3, 'Gamma', 'Gamma', 'gamma', '3', 'fr', '', 'normal', '{}');`)
 	return tx
 }
 
@@ -89,10 +93,23 @@ func mustLists(t *testing.T, r *Repository, user string, withIDs bool) []List {
 	return l
 }
 
+func ref(path string) CardRef {
+	i := strings.LastIndex(path, "/")
+	return CardRef{SetID: path[:i], CardID: path[i+1:]}
+}
+
 func cardIDs(l List) []string {
 	ids := []string{}
 	for _, c := range l.Cards {
-		ids = append(ids, c.CardID)
+		ids = append(ids, c.SetID+"/"+c.CardID)
+	}
+	return ids
+}
+
+func previewIDs(l List) []string {
+	ids := []string{}
+	for _, c := range l.PreviewCards {
+		ids = append(ids, c.SetID+"/"+c.CardID)
 	}
 	return ids
 }
@@ -110,7 +127,7 @@ func TestOneUserCannotSeeOrChangeAnotherUsersLists(t *testing.T) {
 	r, tx := newRepo(t)
 	ann, bob := newUser(t, tx, "ann"), newUser(t, tx, "bob")
 	custom, _ := r.Create(ctx(), ann, "Secrète")
-	_ = r.PutCard(ctx(), ann, custom.ID, alpha, nil)
+	_ = r.PutCard(ctx(), ann, custom.ID, ref(alpha), nil)
 
 	if _, err := r.Rename(ctx(), bob, custom.ID, "Piratée"); !errors.Is(err, ErrListNotFound) {
 		t.Errorf("rename: err = %v, want ErrListNotFound", err)
@@ -118,10 +135,10 @@ func TestOneUserCannotSeeOrChangeAnotherUsersLists(t *testing.T) {
 	if err := r.Delete(ctx(), bob, custom.ID); !errors.Is(err, ErrListNotFound) {
 		t.Errorf("delete: err = %v, want ErrListNotFound", err)
 	}
-	if err := r.PutCard(ctx(), bob, custom.ID, beta, nil); !errors.Is(err, ErrListNotFound) {
+	if err := r.PutCard(ctx(), bob, custom.ID, ref(beta), nil); !errors.Is(err, ErrListNotFound) {
 		t.Errorf("add: err = %v, want ErrListNotFound", err)
 	}
-	if err := r.RemoveCard(ctx(), bob, custom.ID, alpha); !errors.Is(err, ErrListNotFound) {
+	if err := r.RemoveCard(ctx(), bob, custom.ID, ref(alpha)); !errors.Is(err, ErrListNotFound) {
 		t.Errorf("remove: err = %v, want ErrListNotFound", err)
 	}
 	if lists := mustLists(t, r, bob, true); len(lists) != 3 {
@@ -136,7 +153,7 @@ func TestDeletingAnAccountRemovesItsLists(t *testing.T) {
 	r, tx := newRepo(t)
 	user := newUser(t, tx, "ann")
 	favorites := byKind(mustLists(t, r, user, false), "favorites")
-	_ = r.PutCard(ctx(), user, favorites.ID, alpha, nil)
+	_ = r.PutCard(ctx(), user, favorites.ID, ref(alpha), nil)
 
 	mustExec(t, tx, `DELETE FROM users WHERE id = $1`, user)
 

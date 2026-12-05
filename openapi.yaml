@@ -184,49 +184,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-  /v1/blocks:
-    get:
-      tags:
-        - catalog
-      summary: List blocks
-      description: Blocks of a region, newest first.
-      operationId: listBlocks
-      parameters:
-        - name: region
-          in: query
-          description: Print region. International when omitted.
-          schema:
-            description: Print region. International when omitted.
-            type: string
-            enum:
-              - intl
-              - asia
-              - cn
-        - name: lang
-          in: query
-          description: Language code listed by /v1/regions.
-          schema:
-            description: Language code listed by /v1/regions.
-            type: string
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BlockList'
-        '400':
-          description: Bad Request
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '500':
-          description: Internal Server Error
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
   /v1/cards:
     get:
       tags:
@@ -244,12 +201,13 @@ paths:
             enum:
               - intl
               - asia
+              - id
               - cn
-        - name: lang
+        - name: catalog
           in: query
-          description: Language code listed by /v1/regions.
+          description: 'One catalog of the region, listed by /v1/regions: french, english.'
           schema:
-            description: Language code listed by /v1/regions.
+            description: 'One catalog of the region, listed by /v1/regions: french, english.'
             type: string
         - name: limit
           in: query
@@ -267,9 +225,9 @@ paths:
             type: string
         - name: name
           in: query
-          description: Part of the name.
+          description: Start of a word of the name or of the English name.
           schema:
-            description: Part of the name.
+            description: Start of a word of the name or of the English name.
             type: string
             maxLength: 100
         - name: exactName
@@ -282,9 +240,11 @@ paths:
           schema:
             type: string
             maxLength: 100
-        - name: illustrator
+        - name: artist
           in: query
+          description: Artist id or name.
           schema:
+            description: Artist id or name.
             type: string
             maxLength: 100
         - name: number
@@ -295,15 +255,32 @@ paths:
             minimum: 0.0
         - name: setSize
           in: query
+          description: Printed total, the number after the slash.
           schema:
+            description: Printed total, the number after the slash.
+            type: integer
+            format: int32
+            minimum: 0.0
+        - name: printedCode
+          in: query
+          description: 'The set code printed on the card: SSP FR.'
+          schema:
+            description: 'The set code printed on the card: SSP FR.'
+            type: string
+            maxLength: 100
+        - name: species
+          in: query
+          description: National Pokédex number.
+          schema:
+            description: National Pokédex number.
             type: integer
             format: int32
             minimum: 0.0
         - name: ids
           in: query
-          description: Comma-separated card ids, at most 100.
+          description: Comma-separated card keys like french/surging-sparks/001, at most 100.
           schema:
-            description: Comma-separated card ids, at most 100.
+            description: Comma-separated card keys like french/surging-sparks/001, at most 100.
             type: string
         - name: setId
           in: query
@@ -317,7 +294,7 @@ paths:
             type: array
             items:
               type: string
-        - name: category
+        - name: cardType
           in: query
           schema:
             type: array
@@ -335,13 +312,7 @@ paths:
             type: array
             items:
               type: string
-        - name: trainerType
-          in: query
-          schema:
-            type: array
-            items:
-              type: string
-        - name: regulationMark
+        - name: subtype
           in: query
           schema:
             type: array
@@ -383,12 +354,13 @@ paths:
             enum:
               - intl
               - asia
+              - id
               - cn
-        - name: lang
+        - name: catalog
           in: query
-          description: Language code listed by /v1/regions.
+          description: 'One catalog of the region, listed by /v1/regions: french, english.'
           schema:
-            description: Language code listed by /v1/regions.
+            description: 'One catalog of the region, listed by /v1/regions: french, english.'
             type: string
       responses:
         '200':
@@ -409,34 +381,34 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-  /v1/cards/{cardId}:
+  /v1/cards/{catalog}/{set}/{card}:
     get:
       tags:
         - catalog
       summary: Get a card
-      description: One card with its set and price.
+      description: 'One card: its set, variants, printed text, people, other prints and foil.'
       operationId: getCard
       parameters:
-        - name: region
-          in: query
-          description: Print region. International when omitted.
-          schema:
-            description: Print region. International when omitted.
-            type: string
-            enum:
-              - intl
-              - asia
-              - cn
-        - name: lang
-          in: query
-          description: Language code listed by /v1/regions.
-          schema:
-            description: Language code listed by /v1/regions.
-            type: string
-        - name: cardId
+        - name: catalog
           in: path
+          description: french
           required: true
           schema:
+            description: french
+            type: string
+        - name: set
+          in: path
+          description: surging-sparks
+          required: true
+          schema:
+            description: surging-sparks
+            type: string
+        - name: card
+          in: path
+          description: 'Card id in its set: 001'
+          required: true
+          schema:
+            description: 'Card id in its set: 001'
             type: string
       responses:
         '200':
@@ -463,130 +435,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-  /v1/cards/{cardId}/foil:
-    get:
-      tags:
-        - catalog
-      summary: Get card foil
-      description: Foil look and pictures of a card.
-      operationId: getCardFoil
-      parameters:
-        - name: region
-          in: query
-          description: Print region. International when omitted.
-          schema:
-            description: Print region. International when omitted.
-            type: string
-            enum:
-              - intl
-              - asia
-              - cn
-        - name: lang
-          in: query
-          description: Language code listed by /v1/regions.
-          schema:
-            description: Language code listed by /v1/regions.
-            type: string
-        - name: cardId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Foil'
-        '400':
-          description: Bad Request
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '404':
-          description: Not Found
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '500':
-          description: Internal Server Error
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /v1/cards/{cardId}/price-history:
-    get:
-      tags:
-        - catalog
-      summary: Get price history
-      description: A card's price points over a period.
-      operationId: getCardPriceHistory
-      parameters:
-        - name: region
-          in: query
-          description: Print region. International when omitted.
-          schema:
-            description: Print region. International when omitted.
-            type: string
-            enum:
-              - intl
-              - asia
-              - cn
-        - name: lang
-          in: query
-          description: Language code listed by /v1/regions.
-          schema:
-            description: Language code listed by /v1/regions.
-            type: string
-        - name: cardId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: from
-          in: query
-          schema:
-            type: string
-            format: date
-        - name: to
-          in: query
-          schema:
-            type: string
-            format: date
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PricePointList'
-        '400':
-          description: Bad Request
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '404':
-          description: Not Found
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '500':
-          description: Internal Server Error
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
   /v1/catalog/snapshot:
     get:
       tags:
         - catalog
       summary: Get catalog snapshot
-      description: A region's sets and cards for offline use. Compact and gzip-friendly. Answers 304 when If-None-Match is current.
+      description: A region's sets and cards for offline search and the scanner. Compact and gzip-friendly. Answers 304 when If-None-Match is current.
       operationId: getCatalogSnapshot
       parameters:
         - name: region
@@ -598,12 +452,13 @@ paths:
             enum:
               - intl
               - asia
+              - id
               - cn
-        - name: lang
+        - name: catalog
           in: query
-          description: Language code listed by /v1/regions.
+          description: 'One catalog of the region, listed by /v1/regions: french, english.'
           schema:
-            description: Language code listed by /v1/regions.
+            description: 'One catalog of the region, listed by /v1/regions: french, english.'
             type: string
         - name: If-None-Match
           in: header
@@ -618,6 +473,50 @@ paths:
                 $ref: '#/components/schemas/Snapshot'
         '304':
           description: Not Modified
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/eras:
+    get:
+      tags:
+        - catalog
+      summary: List eras
+      description: Eras of a region, catalog by catalog, newest first.
+      operationId: listEras
+      parameters:
+        - name: region
+          in: query
+          description: Print region. International when omitted.
+          schema:
+            description: Print region. International when omitted.
+            type: string
+            enum:
+              - intl
+              - asia
+              - id
+              - cn
+        - name: catalog
+          in: query
+          description: 'One catalog of the region, listed by /v1/regions: french, english.'
+          schema:
+            description: 'One catalog of the region, listed by /v1/regions: french, english.'
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EraList'
         '400':
           description: Bad Request
           content:
@@ -723,9 +622,15 @@ paths:
             type: string
         - name: setId
           in: query
-          description: Only the entries of this set.
+          description: 'Only the entries of this set: french/surging-sparks.'
           schema:
-            description: Only the entries of this set.
+            description: 'Only the entries of this set: french/surging-sparks.'
+            type: string
+        - name: cardId
+          in: query
+          description: Only the entries of this card of setId.
+          schema:
+            description: Only the entries of this card of setId.
             type: string
       responses:
         '200':
@@ -758,7 +663,7 @@ paths:
       tags:
         - collection
       summary: Add an entry
-      description: Add copies of a card, merging with an identical entry. Answers 201 for a new entry and 200 when merged or replayed. Send an Idempotency-Key to make a retry safe.
+      description: Add copies of one variant of a card, in one condition and in a language of its region (by default the card's own variant and language), merging with an identical entry. Answers 201 for a new entry and 200 when merged or replayed. Send an Idempotency-Key to make a retry safe.
       operationId: addCollectionEntry
       parameters:
         - name: Idempotency-Key
@@ -853,7 +758,7 @@ paths:
       tags:
         - collection
       summary: Update an entry
-      description: Change an entry's quantity, condition or language.
+      description: 'Change an entry''s quantity, condition, language or variant, merging with an identical entry: the answer then has another id.'
       operationId: updateCollectionEntry
       parameters:
         - name: entryID
@@ -912,7 +817,7 @@ paths:
       tags:
         - collection
       summary: Get summary
-      description: The collection's totals at today's prices.
+      description: The number of copies, of distinct cards, and of cards owned per set.
       operationId: getCollectionSummary
       responses:
         '200':
@@ -1124,7 +1029,7 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
         - bearerAuth: []
-  /v1/me/lists/{listID}/cards/{cardID}:
+  /v1/me/lists/{listID}/cards/{catalog}/{set}/{card}:
     put:
       tags:
         - lists
@@ -1138,10 +1043,26 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: cardID
+        - name: catalog
           in: path
+          description: french
           required: true
           schema:
+            description: french
+            type: string
+        - name: set
+          in: path
+          description: surging-sparks
+          required: true
+          schema:
+            description: surging-sparks
+            type: string
+        - name: card
+          in: path
+          description: 'Card id in its set: 001'
+          required: true
+          schema:
+            description: 'Card id in its set: 001'
             type: string
       requestBody:
         content:
@@ -1196,10 +1117,26 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: cardID
+        - name: catalog
           in: path
+          description: french
           required: true
           schema:
+            description: french
+            type: string
+        - name: set
+          in: path
+          description: surging-sparks
+          required: true
+          schema:
+            description: surging-sparks
+            type: string
+        - name: card
+          in: path
+          description: 'Card id in its set: 001'
+          required: true
+          schema:
+            description: 'Card id in its set: 001'
             type: string
       responses:
         '204':
@@ -1271,7 +1208,7 @@ paths:
       tags:
         - catalog
       summary: List regions
-      description: Print regions and their languages.
+      description: Print regions and the CardCorpus catalogs of each.
       operationId: listRegions
       responses:
         '200':
@@ -1291,7 +1228,7 @@ paths:
       tags:
         - catalog
       summary: List sets
-      description: Every set, optionally of one block.
+      description: Sets of a region, catalog by catalog, newest first.
       operationId: listSets
       parameters:
         - name: region
@@ -1303,23 +1240,18 @@ paths:
             enum:
               - intl
               - asia
+              - id
               - cn
-        - name: lang
+        - name: catalog
           in: query
-          description: Language code listed by /v1/regions.
+          description: 'One catalog of the region, listed by /v1/regions: french, english.'
           schema:
-            description: Language code listed by /v1/regions.
+            description: 'One catalog of the region, listed by /v1/regions: french, english.'
             type: string
-        - name: blockId
+        - name: eraId
           in: query
           schema:
             type: string
-        - name: officialCount
-          in: query
-          schema:
-            type: integer
-            format: int32
-            minimum: 0.0
       responses:
         '200':
           description: OK
@@ -1339,34 +1271,27 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-  /v1/sets/{setId}:
+  /v1/sets/{catalog}/{set}:
     get:
       tags:
         - catalog
       summary: Get a set
-      description: Get a set
+      description: One set and its links to other sets.
       operationId: getSet
       parameters:
-        - name: region
-          in: query
-          description: Print region. International when omitted.
-          schema:
-            description: Print region. International when omitted.
-            type: string
-            enum:
-              - intl
-              - asia
-              - cn
-        - name: lang
-          in: query
-          description: Language code listed by /v1/regions.
-          schema:
-            description: Language code listed by /v1/regions.
-            type: string
-        - name: setId
+        - name: catalog
           in: path
+          description: french
           required: true
           schema:
+            description: french
+            type: string
+        - name: set
+          in: path
+          description: surging-sparks
+          required: true
+          schema:
+            description: surging-sparks
             type: string
       responses:
         '200':
@@ -1374,7 +1299,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Set'
+                $ref: '#/components/schemas/SetDetail'
         '400':
           description: Bad Request
           content:
@@ -1393,7 +1318,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-  /v1/sets/{setId}/cards:
+  /v1/sets/{catalog}/{set}/cards:
     get:
       tags:
         - catalog
@@ -1401,26 +1326,19 @@ paths:
       description: Cards of a set, in printed order.
       operationId: listSetCards
       parameters:
-        - name: region
-          in: query
-          description: Print region. International when omitted.
-          schema:
-            description: Print region. International when omitted.
-            type: string
-            enum:
-              - intl
-              - asia
-              - cn
-        - name: lang
-          in: query
-          description: Language code listed by /v1/regions.
-          schema:
-            description: Language code listed by /v1/regions.
-            type: string
-        - name: setId
+        - name: catalog
           in: path
+          description: french
           required: true
           schema:
+            description: french
+            type: string
+        - name: set
+          in: path
+          description: surging-sparks
+          required: true
+          schema:
+            description: surging-sparks
             type: string
       responses:
         '200':
@@ -1447,14 +1365,43 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/vocabulary:
+    get:
+      tags:
+        - catalog
+      summary: List vocabulary
+      description: 'CardCorpus''s words: English labels, rarity tiers and ranks.'
+      operationId: listVocabulary
+      parameters:
+        - name: kind
+          in: query
+          description: 'Only these kinds: rarity, finish, stamp…'
+          schema:
+            description: 'Only these kinds: rarity, finish, stamp…'
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WordList'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
   schemas:
     AddEntryRequest:
       type: object
       required:
+        - setId
         - cardId
         - condition
-        - language
       properties:
         cardId:
           type: string
@@ -1469,20 +1416,8 @@ components:
             - played
             - poor
         language:
+          description: a language code of the card's region, from GET /v1/regions
           type: string
-          enum:
-            - FR
-            - EN
-            - DE
-            - ES
-            - IT
-            - PT
-            - JA
-            - KO
-            - ZH-TW
-            - ZH-CN
-            - TH
-            - ID
         quantity:
           type:
             - integer
@@ -1491,7 +1426,11 @@ components:
           default: 1
           maximum: 9999.0
           minimum: 1.0
-    Block:
+        setId:
+          type: string
+        variantId:
+          type: string
+    Artist:
       type: object
       required:
         - id
@@ -1501,146 +1440,292 @@ components:
           type: string
         name:
           type: string
-    BlockList:
-      type: object
-      required:
-        - items
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Block'
     Card:
       type: object
       required:
-        - id
-        - localId
-        - name
-        - rarity
         - setId
+        - id
+        - name
+        - englishName
+        - number
         - set
+        - language
+        - defaultVariant
+        - types
+        - artists
+        - species
+        - variants
+        - links
       properties:
-        id:
+        artists:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artist'
+        cardType:
+          description: pokemon, trainer or energy.
           type: string
-        illustrator:
+        credit:
+          description: The illustrator line as printed.
+          type: string
+        defaultVariant:
+          type: string
+        englishName:
+          type: string
+        englishSubtitle:
+          type: string
+        evolvesFrom:
+          type: string
+        foil:
+          type:
+            - object
+            - 'null'
+          required:
+            - look
+            - frontUrl
+            - maskUrl
+          properties:
+            etchUrl:
+              type:
+                - string
+                - 'null'
+            frontUrl:
+              type: string
+            look:
+              type: string
+            maskUrl:
+              type: string
+        hp:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        id:
+          description: Unique in its set.
           type: string
         imageUrl:
           type:
             - string
             - 'null'
-        localId:
+        language:
           type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardLink'
         name:
           type: string
-        priceAverages:
-          type:
-            - object
-            - 'null'
-          properties:
-            day:
-              type:
-                - integer
-                - 'null'
-              format: int32
-            month:
-              type:
-                - integer
-                - 'null'
-              format: int32
-            week:
-              type:
-                - integer
-                - 'null'
-              format: int32
-        priceCents:
-          type:
-            - integer
-            - 'null'
-          format: int32
-        priceCurrency:
-          type:
-            - string
-            - 'null'
-        priceUpdatedAt:
-          type:
-            - string
-            - 'null'
-          format: date-time
+        number:
+          description: 'Short number: 001.'
+          type: string
+        numberPrinted:
+          description: 'As printed: 001/191.'
+          type: string
         rarity:
+          description: Vocabulary rarity, in English.
+          type: string
+        released:
           type: string
         set:
           type: object
           required:
             - id
-            - code
-            - name
-            - blockId
-            - blockName
-            - officialCount
-            - totalCount
+            - catalog
             - region
-            - languages
+            - name
+            - englishName
+            - type
+            - cardCount
           properties:
-            blockId:
-              type: string
-            blockName:
+            actualTotal:
+              type:
+                - integer
+                - 'null'
+              format: int32
+            backUrl:
+              type:
+                - string
+                - 'null'
+            cardCount:
+              type: integer
+              format: int32
+            catalog:
               type: string
             code:
+              description: 'Short code: SSP.'
+              type: string
+            englishName:
+              type: string
+            eraId:
+              type: string
+            eraName:
               type: string
             id:
+              description: 'catalog/slug: french/surging-sparks.'
               type: string
-            languages:
-              type: array
-              items:
-                type: string
             logoUrl:
               type:
                 - string
                 - 'null'
             name:
               type: string
-            officialCount:
-              type: integer
+            printedCode:
+              description: 'The code printed on the cards: SSP FR.'
+              type: string
+            printedTotal:
+              description: 'The number after the slash: 191.'
+              type:
+                - integer
+                - 'null'
               format: int32
             region:
               type: string
-            releaseDate:
-              type:
-                - string
-                - 'null'
+            released:
+              description: 1999, 1999-06 or 1999-06-16.
+              type: string
             symbolUrl:
               type:
                 - string
                 - 'null'
-            totalCount:
-              type: integer
-              format: int32
+            type:
+              description: 'Vocabulary setType: expansion, special_expansion, promo…'
+              type: string
         setId:
           type: string
+        species:
+          type: array
+          items:
+            $ref: '#/components/schemas/Species'
+        stage:
+          type: string
+        subtitle:
+          type: string
+        subtype:
+          type: string
+        text:
+          description: CardCorpus's printed text (attacks, abilities, rules), as it is.
+          type: object
+          additionalProperties: {}
         thumbUrl:
           type:
             - string
             - 'null'
+        types:
+          type: array
+          items:
+            type: string
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/Variant'
+    CardLink:
+      type: object
+      required:
+        - kind
+        - setId
+        - cardId
+        - catalog
+        - differs
+      properties:
+        card:
+          description: The other card, when it is in this catalog.
+          type:
+            - object
+            - 'null'
+          required:
+            - setId
+            - id
+            - name
+            - englishName
+            - number
+          properties:
+            cardType:
+              description: pokemon, trainer or energy.
+              type: string
+            englishName:
+              type: string
+            id:
+              description: Unique in its set.
+              type: string
+            imageUrl:
+              type:
+                - string
+                - 'null'
+            name:
+              type: string
+            number:
+              description: 'Short number: 001.'
+              type: string
+            numberPrinted:
+              description: 'As printed: 001/191.'
+              type: string
+            rarity:
+              description: Vocabulary rarity, in English.
+              type: string
+            setId:
+              type: string
+            thumbUrl:
+              type:
+                - string
+                - 'null'
+        cardId:
+          type: string
+        catalog:
+          type: string
+        differs:
+          description: What differs from this card (vocabulary differs).
+          type: array
+          items:
+            type: string
+        kind:
+          type: string
+          enum:
+            - counterpart
+            - reprint_of
+            - reprint
+            - parallel
+        setId:
+          type: string
+    CardRef:
+      type: object
+      required:
+        - setId
+        - cardId
+      properties:
+        cardId:
+          type: string
+        setId:
+          type: string
     CardSummary:
       type: object
       required:
-        - id
-        - localId
-        - name
-        - rarity
         - setId
+        - id
+        - name
+        - englishName
+        - number
       properties:
+        cardType:
+          description: pokemon, trainer or energy.
+          type: string
+        englishName:
+          type: string
         id:
+          description: Unique in its set.
           type: string
         imageUrl:
           type:
             - string
             - 'null'
-        localId:
-          type: string
         name:
           type: string
+        number:
+          description: 'Short number: 001.'
+          type: string
+        numberPrinted:
+          description: 'As printed: 001/191.'
+          type: string
         rarity:
+          description: Vocabulary rarity, in English.
           type: string
         setId:
           type: string
@@ -1670,6 +1755,22 @@ components:
           type:
             - string
             - 'null'
+    Catalog:
+      type: object
+      required:
+        - id
+        - language
+        - short
+      properties:
+        id:
+          description: 'CardCorpus catalog: french, english, japanese, zh-hans.'
+          type: string
+        language:
+          description: 'BCP 47 language of its cards: fr, ja, zh-Hans.'
+          type: string
+        short:
+          description: 'Short label: FR, JP.'
+          type: string
     ChangePasswordRequest:
       type: object
       required:
@@ -1691,7 +1792,9 @@ components:
       type: object
       required:
         - id
+        - setId
         - cardId
+        - variantId
         - condition
         - language
         - quantity
@@ -1711,6 +1814,10 @@ components:
         quantity:
           type: integer
           format: int32
+        setId:
+          type: string
+        variantId:
+          type: string
     EntryPage:
       type: object
       required:
@@ -1722,6 +1829,31 @@ components:
             $ref: '#/components/schemas/Entry'
         nextCursor:
           type: string
+    Era:
+      type: object
+      required:
+        - id
+        - catalog
+        - name
+        - englishName
+      properties:
+        catalog:
+          type: string
+        englishName:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+    EraList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Era'
     FacetValue:
       type: object
       required:
@@ -1737,13 +1869,12 @@ components:
       type: object
       required:
         - rarities
-        - categories
+        - cardTypes
         - types
         - stages
-        - trainerTypes
-        - regulationMarks
+        - subtypes
       properties:
-        categories:
+        cardTypes:
           type: array
           items:
             $ref: '#/components/schemas/FacetValue'
@@ -1751,15 +1882,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FacetValue'
-        regulationMarks:
-          type: array
-          items:
-            $ref: '#/components/schemas/FacetValue'
         stages:
           type: array
           items:
             $ref: '#/components/schemas/FacetValue'
-        trainerTypes:
+        subtypes:
           type: array
           items:
             $ref: '#/components/schemas/FacetValue'
@@ -1767,23 +1894,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FacetValue'
-    Foil:
-      type: object
-      required:
-        - look
-        - frontUrl
-        - maskUrl
-      properties:
-        etchUrl:
-          type:
-            - string
-            - 'null'
-        frontUrl:
-          type: string
-        look:
-          type: string
-        maskUrl:
-          type: string
     HealthResponse:
       type: object
       required:
@@ -1799,7 +1909,7 @@ components:
         - kind
         - name
         - cardCount
-        - previewCardIds
+        - previewCards
       properties:
         cardCount:
           type: integer
@@ -1814,13 +1924,14 @@ components:
           type: string
         name:
           type: string
-        previewCardIds:
+        previewCards:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/CardRef'
     ListCard:
       type: object
       required:
+        - setId
         - cardId
         - quantity
       properties:
@@ -1829,6 +1940,8 @@ components:
         quantity:
           type: integer
           format: int32
+        setId:
+          type: string
     ListsResponse:
       type: object
       required:
@@ -1857,26 +1970,6 @@ components:
           type: string
           maxLength: 60
           minLength: 1
-    PricePoint:
-      type: object
-      required:
-        - date
-        - cents
-      properties:
-        cents:
-          type: integer
-          format: int32
-        date:
-          type: string
-    PricePointList:
-      type: object
-      required:
-        - items
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/PricePoint'
     Problem:
       type: object
       required:
@@ -1917,11 +2010,22 @@ components:
       type: object
       required:
         - code
+        - catalogs
         - languages
       properties:
+        catalogs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Catalog'
         code:
           type: string
+          enum:
+            - intl
+            - asia
+            - id
+            - cn
         languages:
+          description: 'Print languages of the region, for a copy in the collection: fr, en, it…'
           type: array
           items:
             type: string
@@ -1980,49 +2084,66 @@ components:
       type: object
       required:
         - id
-        - code
-        - name
-        - blockId
-        - blockName
-        - officialCount
-        - totalCount
+        - catalog
         - region
-        - languages
+        - name
+        - englishName
+        - type
+        - cardCount
       properties:
-        blockId:
-          type: string
-        blockName:
+        actualTotal:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        backUrl:
+          type:
+            - string
+            - 'null'
+        cardCount:
+          type: integer
+          format: int32
+        catalog:
           type: string
         code:
+          description: 'Short code: SSP.'
+          type: string
+        englishName:
+          type: string
+        eraId:
+          type: string
+        eraName:
           type: string
         id:
+          description: 'catalog/slug: french/surging-sparks.'
           type: string
-        languages:
-          type: array
-          items:
-            type: string
         logoUrl:
           type:
             - string
             - 'null'
         name:
           type: string
-        officialCount:
-          type: integer
+        printedCode:
+          description: 'The code printed on the cards: SSP FR.'
+          type: string
+        printedTotal:
+          description: 'The number after the slash: 191.'
+          type:
+            - integer
+            - 'null'
           format: int32
         region:
           type: string
-        releaseDate:
-          type:
-            - string
-            - 'null'
+        released:
+          description: 1999, 1999-06 or 1999-06-16.
+          type: string
         symbolUrl:
           type:
             - string
             - 'null'
-        totalCount:
-          type: integer
-          format: int32
+        type:
+          description: 'Vocabulary setType: expansion, special_expansion, promo…'
+          type: string
     SetCount:
       type: object
       required:
@@ -2030,6 +2151,100 @@ components:
         - ownedCount
       properties:
         ownedCount:
+          type: integer
+          format: int32
+        setId:
+          type: string
+    SetDetail:
+      type: object
+      required:
+        - id
+        - catalog
+        - region
+        - name
+        - englishName
+        - type
+        - cardCount
+        - links
+      properties:
+        actualTotal:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        backUrl:
+          type:
+            - string
+            - 'null'
+        cardCount:
+          type: integer
+          format: int32
+        catalog:
+          type: string
+        code:
+          description: 'Short code: SSP.'
+          type: string
+        englishName:
+          type: string
+        eraId:
+          type: string
+        eraName:
+          type: string
+        id:
+          description: 'catalog/slug: french/surging-sparks.'
+          type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/SetLink'
+        logoUrl:
+          type:
+            - string
+            - 'null'
+        name:
+          type: string
+        printedCode:
+          description: 'The code printed on the cards: SSP FR.'
+          type: string
+        printedTotal:
+          description: 'The number after the slash: 191.'
+          type:
+            - integer
+            - 'null'
+          format: int32
+        region:
+          type: string
+        released:
+          description: 1999, 1999-06 or 1999-06-16.
+          type: string
+        symbolUrl:
+          type:
+            - string
+            - 'null'
+        type:
+          description: 'Vocabulary setType: expansion, special_expansion, promo…'
+          type: string
+    SetLink:
+      type: object
+      required:
+        - setId
+        - catalog
+        - relation
+        - direction
+        - sameCardCount
+        - loaded
+      properties:
+        catalog:
+          type: string
+        direction:
+          type: string
+        loaded:
+          description: The other set is in this catalog.
+          type: boolean
+        relation:
+          description: 'Vocabulary setLink: equivalent, merged_into, subset_of…'
+          type: string
+        sameCardCount:
           type: integer
           format: int32
         setId:
@@ -2051,7 +2266,7 @@ components:
         - cards
       properties:
         cards:
-          description: 'One array per card: [id, index into sets, localId, name, index into rarities].'
+          description: 'One array per card: [index into sets, id, number, name, englishName (empty when the same), index into rarities].'
           type: array
           items:
             type: array
@@ -2068,33 +2283,52 @@ components:
       type: object
       required:
         - id
-        - code
+        - catalog
         - name
-        - blockName
-        - officialCount
-        - totalCount
+        - cardCount
       properties:
-        blockName:
+        cardCount:
+          type: integer
+          format: int32
+        catalog:
           type: string
         code:
+          type: string
+        eraName:
           type: string
         id:
           type: string
         name:
           type: string
-        officialCount:
+        printedCode:
+          type: string
+        printedTotal:
+          type:
+            - integer
+            - 'null'
+          format: int32
+    Species:
+      type: object
+      required:
+        - dex
+        - name
+        - forms
+      properties:
+        dex:
           type: integer
           format: int32
-        totalCount:
-          type: integer
-          format: int32
+        forms:
+          type: array
+          items:
+            type: string
+        name:
+          description: In the card's language, else in English.
+          type: string
     Summary:
       type: object
       required:
         - totalQuantity
         - distinctCards
-        - valueCents
-        - unpricedCards
         - sets
       properties:
         distinctCards:
@@ -2107,12 +2341,6 @@ components:
         totalQuantity:
           type: integer
           format: int32
-        unpricedCards:
-          type: integer
-          format: int32
-        valueCents:
-          type: integer
-          format: int64
     UpdateEntryRequest:
       type: object
       properties:
@@ -2129,22 +2357,10 @@ components:
             - played
             - poor
         language:
+          description: a language code of the card's region, from GET /v1/regions
           type:
             - string
             - 'null'
-          enum:
-            - FR
-            - EN
-            - DE
-            - ES
-            - IT
-            - PT
-            - JA
-            - KO
-            - ZH-TW
-            - ZH-CN
-            - TH
-            - ID
         quantity:
           type:
             - integer
@@ -2152,6 +2368,11 @@ components:
           format: int32
           maximum: 9999.0
           minimum: 1.0
+        variantId:
+          description: another variant of the same card
+          type:
+            - string
+            - 'null'
     UserResponse:
       type: object
       required:
@@ -2166,6 +2387,73 @@ components:
           type: string
         username:
           type: string
+    Variant:
+      type: object
+      required:
+        - id
+        - name
+        - role
+      properties:
+        edition:
+          type: string
+        errorState:
+          type: string
+        finish:
+          type: string
+        id:
+          description: 'Unique in its card: non-holo, reverse-holo.'
+          type: string
+        imageUrl:
+          description: Its own picture, else the card's.
+          type:
+            - string
+            - 'null'
+        material:
+          type: string
+        name:
+          type: string
+        role:
+          description: standard, parallel…
+          type: string
+        serialCode:
+          type: string
+        stamp:
+          type: string
+        thumbUrl:
+          type:
+            - string
+            - 'null'
+    Word:
+      type: object
+      required:
+        - kind
+        - value
+        - label
+      properties:
+        kind:
+          description: rarity, rarityTier, finish, stamp…
+          type: string
+        label:
+          type: string
+        rank:
+          description: 'Rarity order: higher is rarer.'
+          type:
+            - integer
+            - 'null'
+          format: int32
+        tier:
+          type: string
+        value:
+          type: string
+    WordList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Word'
   securitySchemes:
     bearerAuth:
       type: http

@@ -32,8 +32,12 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-const (
-	alpha, beta, gamma, delta, digital = "zzt1-001", "zzt1-002", "zzt1-003", "zzt2-001", "zztd-001"
+// Cards of the seed: a set id and a card id.
+type cardKey struct{ set, id string }
+
+var (
+	alpha, beta, gamma = cardKey{"zzfr/one", "1"}, cardKey{"zzfr/one", "2"}, cardKey{"zzfr/one", "3"}
+	delta, kanji       = cardKey{"zzfr/two", "1"}, cardKey{"zzjp/one", "1"}
 )
 
 func newTx(t *testing.T) pgx.Tx {
@@ -46,7 +50,7 @@ func newTx(t *testing.T) pgx.Tx {
 		t.Fatalf("begin: %v", err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
-	seedCatalog(t, tx)
+	mustExec(t, tx, seed)
 	return tx
 }
 
@@ -57,20 +61,27 @@ func mustExec(t *testing.T, tx pgx.Tx, sql string, args ...any) {
 	}
 }
 
-func seedCatalog(t *testing.T, tx pgx.Tx) {
-	t.Helper()
-	mustExec(t, tx, `INSERT INTO blocks (id, name, position, is_digital) VALUES ('zzt', 'Test', 0, false), ('zztd', 'Test digital', 0, true)`)
-	mustExec(t, tx, `INSERT INTO sets (id, name, block_id, official_count, total_count) VALUES
-		('zzt1', 'Test one', 'zzt', 3, 3), ('zzt2', 'Test two', 'zzt', 1, 1), ('zztd', 'Test digital', 'zztd', 1, 1)`)
-	mustExec(t, tx, `INSERT INTO cards (id, set_id, local_id, local_number, name, name_search, rarity) VALUES
-		('zzt1-001', 'zzt1', '001', 1, 'Alpha', 'alpha', 'Rare'),
-		('zzt1-002', 'zzt1', '002', 2, 'Beta',  'beta',  'Commune'),
-		('zzt1-003', 'zzt1', '003', 3, 'Gamma', 'gamma', 'Commune'),
-		('zzt2-001', 'zzt2', '001', 1, 'Delta', 'delta', 'Commune'),
-		('zztd-001', 'zztd', '001', 1, 'Digital', 'digital', 'Commune')`)
-	mustExec(t, tx, `INSERT INTO card_prices (card_id, cents, currency, updated_at, product_id) VALUES
-		('zzt1-001', 1000, 'EUR', now(), 77), ('zzt1-002', 1000, 'EUR', now(), 77), ('zzt2-001', 250, 'EUR', now(), 78)`)
-}
+// Two catalogs, one per region; alpha has a second variant.
+const seed = `
+INSERT INTO catalogs (id, region_code, language, position) VALUES ('zzfr', 'intl', 'fr', 1), ('zzjp', 'asia', 'ja', 2);
+INSERT INTO languages (code, region_code, catalog_id, label, position) VALUES
+  ('fr', 'intl', 'zzfr', 'French', 1), ('en', 'intl', 'zzen', 'English', 2),
+  ('ja', 'asia', 'zzjp', 'Japanese', 3), ('zh-Hant', 'asia', 'zztw', 'Traditional Chinese', 4);
+INSERT INTO sets (id, catalog_id, position, name, english_name, type, language, card_count, raw) VALUES
+  ('zzfr/one', 'zzfr', 1, 'Un', 'One', 'expansion', 'fr', 3, '{}'),
+  ('zzfr/two', 'zzfr', 2, 'Deux', 'Two', 'expansion', 'fr', 1, '{}'),
+  ('zzjp/one', 'zzjp', 1, 'Ichi', 'One', 'expansion', 'ja', 1, '{}');
+INSERT INTO cards (set_id, id, position, name, english_name, name_search, number_short, language, released_sort, default_variant, raw) VALUES
+  ('zzfr/one', '1', 1, 'Alpha', 'Alpha', 'alpha', '1', 'fr', '', 'normal', '{}'),
+  ('zzfr/one', '2', 2, 'Beta', 'Beta', 'beta', '2', 'fr', '', 'normal', '{}'),
+  ('zzfr/one', '3', 3, 'Gamma', 'Gamma', 'gamma', '3', 'fr', '', 'normal', '{}'),
+  ('zzfr/two', '1', 1, 'Delta', 'Delta', 'delta', '1', 'fr', '', 'normal', '{}'),
+  ('zzjp/one', '1', 1, 'Kanji', 'Kanji', 'kanji', '1', 'ja', '', 'normal', '{}');
+INSERT INTO variants (set_id, card_id, id, position, name, role, raw) VALUES
+  ('zzfr/one', '1', 'normal', 1, 'Normal', 'standard', '{}'), ('zzfr/one', '1', 'reverse', 2, 'Reverse', 'parallel', '{}'),
+  ('zzfr/one', '2', 'normal', 1, 'Normal', 'standard', '{}'), ('zzfr/one', '3', 'normal', 1, 'Normal', 'standard', '{}'),
+  ('zzfr/two', '1', 'normal', 1, 'Normal', 'standard', '{}'), ('zzjp/one', '1', 'normal', 1, 'Normal', 'standard', '{}');
+`
 
 func newUser(t *testing.T, tx pgx.Tx, name string) string {
 	t.Helper()
@@ -90,8 +101,8 @@ func newRepo(t *testing.T) (*Repository, pgx.Tx) {
 
 func ctx() context.Context { return context.Background() }
 
-func entry(card, condition, language string, quantity int) NewEntry {
-	return NewEntry{CardID: card, Condition: condition, Language: language, Quantity: quantity}
+func entry(card cardKey, condition, language string, quantity int) NewEntry {
+	return NewEntry{SetID: card.set, CardID: card.id, Condition: condition, Language: language, Quantity: quantity}
 }
 
 func mustAdd(t *testing.T, r *Repository, user string, in NewEntry) AddResult {
@@ -106,7 +117,7 @@ func mustAdd(t *testing.T, r *Repository, user string, in NewEntry) AddResult {
 func TestDeletingAnAccountRemovesItsCollectionAndKeys(t *testing.T) {
 	r, tx := newRepo(t)
 	user := newUser(t, tx, "ann")
-	if _, err := r.Add(ctx(), user, entry(alpha, "mint", "FR", 1), &Idempotency{Key: "k", RequestHash: []byte("h")}); err != nil {
+	if _, err := r.Add(ctx(), user, entry(alpha, "mint", "fr", 1), &Idempotency{Key: "k", RequestHash: []byte("h")}); err != nil {
 		t.Fatal(err)
 	}
 

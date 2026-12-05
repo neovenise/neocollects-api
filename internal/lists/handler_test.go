@@ -40,11 +40,11 @@ func TestListingAnswersTheDefaultListsWithoutCardsUnlessAsked(t *testing.T) {
 		t.Error("cards must be absent unless include=cards")
 	}
 	cards, _ := withIDs["cards"].([]any)
-	if len(cards) != 1 || cards[0].(map[string]any)["cardId"] != alpha || cards[0].(map[string]any)["quantity"] != float64(1) {
+	if len(cards) != 1 || cards[0].(map[string]any)["setId"].(string)+"/"+cards[0].(map[string]any)["cardId"].(string) != alpha || cards[0].(map[string]any)["quantity"] != float64(1) {
 		t.Errorf("cards = %v, want alpha with a quantity of 1", withIDs["cards"])
 	}
-	if prev, _ := items[1]["previewCardIds"].([]any); prev == nil {
-		t.Errorf("previewCardIds of an empty list = %v, want [] and not null", items[1]["previewCardIds"])
+	if prev, _ := items[1]["previewCards"].([]any); prev == nil {
+		t.Errorf("previewCards of an empty list = %v, want [] and not null", items[1]["previewCards"])
 	}
 }
 

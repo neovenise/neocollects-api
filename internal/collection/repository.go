@@ -2,6 +2,7 @@ package collection
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -26,11 +27,11 @@ func wrap(op string, err error) error {
 	return fmt.Errorf("collection: %s: %w", op, err)
 }
 
-const entryColumns = `e.id::text, e.card_id, e.condition, e.language, e.quantity, e.added_at`
+const entryColumns = `e.id::text, e.set_id, e.card_id, e.variant_id, e.condition, e.language, e.quantity, e.added_at`
 
-func scanEntry(row pgx.Row) (Entry, error) {
+func scanEntry(row pgx.Row, extra ...any) (Entry, error) {
 	var e Entry
-	err := row.Scan(&e.ID, &e.CardID, &e.Condition, &e.Language, &e.Quantity, &e.AddedAt)
+	err := row.Scan(append([]any{&e.ID, &e.SetID, &e.CardID, &e.VariantID, &e.Condition, &e.Language, &e.Quantity, &e.AddedAt}, extra...)...)
 	e.AddedAt = e.AddedAt.UTC()
 	return e, err
 }
@@ -48,13 +49,13 @@ func (r *Repository) Delete(ctx context.Context, userID, entryID string) error {
 }
 
 // List returns a page of entries, newest first.
-func (r *Repository) List(ctx context.Context, userID, setID string, limit, offset int) (entries []Entry, hasMore bool, err error) {
+func (r *Repository) List(ctx context.Context, userID string, f EntryFilter, limit, offset int) (entries []Entry, hasMore bool, err error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+entryColumns+`
-		FROM collection_entries e JOIN cards c ON c.id = e.card_id
-		WHERE e.user_id = $1 AND ($2 = '' OR c.set_id = $2)
+		FROM collection_entries e
+		WHERE e.user_id = $1 AND ($2 = '' OR e.set_id = $2) AND ($3 = '' OR e.card_id = $3)
 		ORDER BY e.added_at DESC, e.id
-		LIMIT $3 OFFSET $4`, userID, setID, limit+1, offset)
+		LIMIT $4 OFFSET $5`, userID, f.SetID, f.CardID, limit+1, offset)
 	if err != nil {
 		return nil, false, wrap("list entries", err)
 	}
@@ -74,4 +75,30 @@ func (r *Repository) List(ctx context.Context, userID, setID string, limit, offs
 		return entries[:limit], true, nil
 	}
 	return entries, false, nil
+}
+
+// resolve checks a card, then picks its variant and region language.
+func resolve(ctx context.Context, db DB, setID, cardID, variantID, language string) (string, string, error) {
+	var known, variantKnown bool
+	var variant string
+	var code *string
+	err := db.QueryRow(ctx, `
+		SELECT true, COALESCE(NULLIF($3, ''), c.default_variant),
+		       EXISTS (SELECT 1 FROM variants v
+		               WHERE v.set_id = c.set_id AND v.card_id = c.id AND v.id = COALESCE(NULLIF($3, ''), c.default_variant)),
+		       (SELECT l.code FROM languages l
+		        WHERE l.region_code = k.region_code AND lower(l.code) = lower(COALESCE(NULLIF($4, ''), c.language)))
+		FROM cards c JOIN sets s ON s.id = c.set_id JOIN catalogs k ON k.id = s.catalog_id
+		WHERE c.set_id = $1 AND c.id = $2`, setID, cardID, variantID, language).Scan(&known, &variant, &variantKnown, &code)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", "", ErrCardNotFound
+	case err != nil:
+		return "", "", wrap("check card", err)
+	case !variantKnown:
+		return "", "", ErrVariantNotFound
+	case code == nil:
+		return "", "", ErrLanguageNotInRegion
+	}
+	return variant, *code, nil
 }

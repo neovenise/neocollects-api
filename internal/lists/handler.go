@@ -27,7 +27,7 @@ type NameRequest struct {
 	Name string `json:"name" minLength:"1" maxLength:"60"`
 }
 
-// PutCardRequest is the optional body of PUT /v1/me/lists/{listID}/cards/{cardID}.
+// PutCardRequest is the optional body of PUT /v1/me/lists/{listID}/cards/{catalog}/{set}/{card}.
 type PutCardRequest struct {
 	Quantity *int `json:"quantity" minimum:"1" maximum:"99"`
 }
@@ -117,7 +117,7 @@ func (h *Handler) PutCard(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.repo.PutCard(c.Request.Context(), userID(c), listID, c.Param("cardID"), quantity); err != nil {
+	if err := h.repo.PutCard(c.Request.Context(), userID(c), listID, cardOf(c), quantity); err != nil {
 		h.fail(c, err)
 		return
 	}
@@ -152,7 +152,7 @@ func (h *Handler) RemoveCard(c *gin.Context) {
 		h.fail(c, ErrListNotFound)
 		return
 	}
-	if err := h.repo.RemoveCard(c.Request.Context(), userID(c), listID, c.Param("cardID")); err != nil {
+	if err := h.repo.RemoveCard(c.Request.Context(), userID(c), listID, cardOf(c)); err != nil {
 		h.fail(c, err)
 		return
 	}
@@ -190,4 +190,8 @@ func (h *Handler) fail(c *gin.Context, err error) {
 		h.logger.Error("lists: unexpected error", "error", err, "route", c.FullPath())
 		httpserver.WriteProblem(c, http.StatusInternalServerError, "internal_error", "")
 	}
+}
+
+func cardOf(c *gin.Context) CardRef {
+	return CardRef{SetID: c.Param("catalog") + "/" + c.Param("set"), CardID: c.Param("card")}
 }

@@ -9,8 +9,8 @@ func TestAddingTheSameCopyRaisesTheQuantityInsteadOfCreatingASecondEntry(t *test
 	r, tx := newRepo(t)
 	user := newUser(t, tx, "ann")
 
-	first := mustAdd(t, r, user, entry(alpha, "nearMint", "FR", 1))
-	second := mustAdd(t, r, user, entry(alpha, "nearMint", "FR", 2))
+	first := mustAdd(t, r, user, entry(alpha, "nearMint", "fr", 1))
+	second := mustAdd(t, r, user, entry(alpha, "nearMint", "fr", 2))
 
 	if !first.Created || second.Created {
 		t.Errorf("created = %v then %v, want true then false", first.Created, second.Created)
@@ -23,42 +23,88 @@ func TestAddingTheSameCopyRaisesTheQuantityInsteadOfCreatingASecondEntry(t *test
 	}
 }
 
-func TestAnotherConditionOrLanguageIsAnotherEntry(t *testing.T) {
+func TestAnotherVariantConditionOrLanguageIsAnotherEntry(t *testing.T) {
 	r, tx := newRepo(t)
 	user := newUser(t, tx, "ann")
+	reverse := entry(alpha, "nearMint", "fr", 1)
+	reverse.VariantID = "reverse"
 
-	a := mustAdd(t, r, user, entry(alpha, "nearMint", "FR", 1))
-	b := mustAdd(t, r, user, entry(alpha, "played", "FR", 1))
-	c := mustAdd(t, r, user, entry(alpha, "nearMint", "EN", 1))
-
-	if a.Entry.ID == b.Entry.ID || a.Entry.ID == c.Entry.ID || b.Entry.ID == c.Entry.ID || !b.Created || !c.Created {
-		t.Errorf("entries = %+v %+v %+v, want three distinct ones", a.Entry, b.Entry, c.Entry)
+	ids := map[string]bool{}
+	for _, in := range []NewEntry{entry(alpha, "nearMint", "fr", 1), entry(alpha, "played", "fr", 1), entry(alpha, "nearMint", "en", 1), reverse} {
+		res := mustAdd(t, r, user, in)
+		if !res.Created {
+			t.Errorf("%+v merged into another entry", in)
+		}
+		ids[res.Entry.ID] = true
+	}
+	if len(ids) != 4 {
+		t.Errorf("%d entries, want four distinct ones", len(ids))
 	}
 }
 
-func TestACardThatDoesNotExistOrIsDigitalOnlyCannotBeAdded(t *testing.T) {
+func TestAnUnknownCardOrVariantOrALanguageOutsideTheRegionIsRefused(t *testing.T) {
+	r, tx := newRepo(t)
+	user := newUser(t, tx, "ann")
+	reverse := entry(beta, "mint", "fr", 1)
+	reverse.VariantID = "reverse"
+
+	cases := []struct {
+		in   NewEntry
+		want error
+	}{
+		{entry(cardKey{"zzfr/one", "9"}, "mint", "fr", 1), ErrCardNotFound},
+		{entry(cardKey{"zzfr/nope", "1"}, "mint", "fr", 1), ErrCardNotFound},
+		{reverse, ErrVariantNotFound},
+		{entry(alpha, "mint", "ja", 1), ErrLanguageNotInRegion},
+		{entry(kanji, "mint", "fr", 1), ErrLanguageNotInRegion},
+		{entry(alpha, "mint", "xx", 1), ErrLanguageNotInRegion},
+	}
+	for _, c := range cases {
+		if _, err := r.Add(ctx(), user, c.in, nil); !errors.Is(err, c.want) {
+			t.Errorf("add %+v: err = %v, want %v", c.in, err, c.want)
+		}
+	}
+	if list, _, _ := r.List(ctx(), user, EntryFilter{}, 10, 0); len(list) != 0 {
+		t.Errorf("refused adds left %+v", list)
+	}
+}
+
+func TestTheCardsDefaultVariantAndLanguageAreUsedWhenNoneIsGiven(t *testing.T) {
 	r, tx := newRepo(t)
 	user := newUser(t, tx, "ann")
 
-	for _, card := range []string{"nope-1", digital} {
-		if _, err := r.Add(ctx(), user, entry(card, "mint", "FR", 1), nil); !errors.Is(err, ErrCardNotFound) {
-			t.Errorf("add %q: err = %v, want ErrCardNotFound", card, err)
-		}
+	fr := mustAdd(t, r, user, entry(alpha, "mint", "", 1)).Entry
+	jp := mustAdd(t, r, user, entry(kanji, "mint", "", 1)).Entry
+
+	if fr.VariantID != "normal" || fr.Language != "fr" || jp.Language != "ja" || fr.SetID != alpha.set || fr.CardID != alpha.id {
+		t.Errorf("entries = %+v and %+v, want the normal variant in the card's language", fr, jp)
+	}
+}
+
+func TestAnyLanguageOfTheRegionIsTakenInItsCanonicalSpelling(t *testing.T) {
+	r, tx := newRepo(t)
+	user := newUser(t, tx, "ann")
+
+	en := mustAdd(t, r, user, entry(alpha, "mint", "EN", 1)).Entry
+	tw := mustAdd(t, r, user, entry(kanji, "mint", "ZH-HANT", 1)).Entry
+
+	if en.Language != "en" || tw.Language != "zh-Hant" {
+		t.Errorf("languages = %q and %q, want en and zh-Hant", en.Language, tw.Language)
 	}
 }
 
 func TestMergingOverTheMaximumIsRefusedAndLeavesTheEntryAndTheTransactionUsable(t *testing.T) {
 	r, tx := newRepo(t)
 	user := newUser(t, tx, "ann")
-	mustAdd(t, r, user, entry(alpha, "mint", "FR", MaxQuantity-1))
+	mustAdd(t, r, user, entry(alpha, "mint", "fr", MaxQuantity-1))
 
-	_, err := r.Add(ctx(), user, entry(alpha, "mint", "FR", 2), nil)
+	_, err := r.Add(ctx(), user, entry(alpha, "mint", "fr", 2), nil)
 
 	if !errors.Is(err, ErrQuantityTooLarge) {
 		t.Fatalf("err = %v, want ErrQuantityTooLarge", err)
 	}
 
-	got := mustAdd(t, r, user, entry(alpha, "mint", "FR", 1))
+	got := mustAdd(t, r, user, entry(alpha, "mint", "fr", 1))
 	if got.Entry.Quantity != MaxQuantity {
 		t.Errorf("quantity = %d, want %d", got.Entry.Quantity, MaxQuantity)
 	}
@@ -69,11 +115,11 @@ func TestARetriedAddWithTheSameKeyReturnsTheFirstAnswerAndAddsNothing(t *testing
 	user := newUser(t, tx, "ann")
 	idem := &Idempotency{Key: "k1", RequestHash: []byte("h1")}
 
-	first, err := r.Add(ctx(), user, entry(alpha, "mint", "FR", 2), idem)
+	first, err := r.Add(ctx(), user, entry(alpha, "mint", "fr", 2), idem)
 	if err != nil {
 		t.Fatal(err)
 	}
-	retry, err := r.Add(ctx(), user, entry(alpha, "mint", "FR", 2), idem)
+	retry, err := r.Add(ctx(), user, entry(alpha, "mint", "fr", 2), idem)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +127,7 @@ func TestARetriedAddWithTheSameKeyReturnsTheFirstAnswerAndAddsNothing(t *testing
 	if !retry.Replayed || !retry.Created || retry.Entry != first.Entry {
 		t.Errorf("retry = %+v, want the first answer (%+v) marked as replayed", retry, first)
 	}
-	list, _, _ := r.List(ctx(), user, "", 10, 0)
+	list, _, _ := r.List(ctx(), user, EntryFilter{}, 10, 0)
 	if len(list) != 1 || list[0].Quantity != 2 {
 		t.Errorf("collection = %+v, want one entry of 2 (the retry added nothing)", list)
 	}
@@ -90,11 +136,11 @@ func TestARetriedAddWithTheSameKeyReturnsTheFirstAnswerAndAddsNothing(t *testing
 func TestTheSameKeyForADifferentRequestIsRefused(t *testing.T) {
 	r, tx := newRepo(t)
 	user := newUser(t, tx, "ann")
-	if _, err := r.Add(ctx(), user, entry(alpha, "mint", "FR", 1), &Idempotency{Key: "k1", RequestHash: []byte("h1")}); err != nil {
+	if _, err := r.Add(ctx(), user, entry(alpha, "mint", "fr", 1), &Idempotency{Key: "k1", RequestHash: []byte("h1")}); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := r.Add(ctx(), user, entry(gamma, "mint", "FR", 1), &Idempotency{Key: "k1", RequestHash: []byte("h2")})
+	_, err := r.Add(ctx(), user, entry(gamma, "mint", "fr", 1), &Idempotency{Key: "k1", RequestHash: []byte("h2")})
 
 	if !errors.Is(err, ErrKeyReused) {
 		t.Errorf("err = %v, want ErrKeyReused", err)
@@ -106,9 +152,9 @@ func TestAnotherKeyAddsAgainAndAnotherUserCanUseTheSameKey(t *testing.T) {
 	ann, bob := newUser(t, tx, "ann"), newUser(t, tx, "bob")
 	same := func(key string) *Idempotency { return &Idempotency{Key: key, RequestHash: []byte("h")} }
 
-	_, _ = r.Add(ctx(), ann, entry(alpha, "mint", "FR", 1), same("k1"))
-	second, _ := r.Add(ctx(), ann, entry(alpha, "mint", "FR", 1), same("k2"))
-	forBob, err := r.Add(ctx(), bob, entry(alpha, "mint", "FR", 1), same("k1"))
+	_, _ = r.Add(ctx(), ann, entry(alpha, "mint", "fr", 1), same("k1"))
+	second, _ := r.Add(ctx(), ann, entry(alpha, "mint", "fr", 1), same("k2"))
+	forBob, err := r.Add(ctx(), bob, entry(alpha, "mint", "fr", 1), same("k1"))
 
 	if second.Replayed || second.Entry.Quantity != 2 {
 		t.Errorf("a new key must add: %+v", second)
@@ -134,7 +180,7 @@ func TestAnExpiredKeyIsForgottenAndTheRequestRunsAgain(t *testing.T) {
 
 func mustAddKeyed(t *testing.T, r *Repository, user string, idem *Idempotency) AddResult {
 	t.Helper()
-	res, err := r.Add(ctx(), user, entry(alpha, "mint", "FR", 1), idem)
+	res, err := r.Add(ctx(), user, entry(alpha, "mint", "fr", 1), idem)
 	if err != nil {
 		t.Fatal(err)
 	}

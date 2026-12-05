@@ -41,8 +41,8 @@ func newAPI(t *testing.T) *api {
 	me.POST("", h.Create)
 	me.PATCH("/:listID", h.Rename)
 	me.DELETE("/:listID", h.Remove)
-	me.PUT("/:listID/cards/:cardID", h.PutCard)
-	me.DELETE("/:listID/cards/:cardID", h.RemoveCard)
+	me.PUT("/:listID/cards/:catalog/:set/:card", h.PutCard)
+	me.DELETE("/:listID/cards/:catalog/:set/:card", h.RemoveCard)
 	a := &api{t: t, h: engine}
 	ann, err := accounts.Register(context.Background(), "10.0.0.1", "ann-http", "a long enough password", "invite")
 	if err != nil {

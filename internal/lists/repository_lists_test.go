@@ -18,7 +18,7 @@ func TestANewAccountHasTheThreeDefaultListsInOrderAndEmpty(t *testing.T) {
 		t.Errorf("names = %q %q %q", lists[0].Name, lists[1].Name, lists[2].Name)
 	}
 	for _, l := range lists {
-		if l.CardCount != 0 || l.PreviewCardIDs == nil || len(l.PreviewCardIDs) != 0 || l.Cards != nil {
+		if l.CardCount != 0 || l.PreviewCards == nil || len(l.PreviewCards) != 0 || l.Cards != nil {
 			t.Errorf("%s = %+v, want an empty list with a non-nil empty preview and no cards", l.Kind, l)
 		}
 	}
@@ -93,14 +93,14 @@ func TestDeletingACustomListRemovesItsCardsButNotTheCatalog(t *testing.T) {
 	r, tx := newRepo(t)
 	user := newUser(t, tx, "ann")
 	custom, _ := r.Create(ctx(), user, "À moi")
-	_ = r.PutCard(ctx(), user, custom.ID, alpha, nil)
+	_ = r.PutCard(ctx(), user, custom.ID, ref(alpha), nil)
 
 	if err := r.Delete(ctx(), user, custom.ID); err != nil {
 		t.Fatal(err)
 	}
 
 	var inLists, inCatalog int
-	_ = tx.QueryRow(ctx(), `SELECT (SELECT count(*) FROM list_cards WHERE list_id = $1), (SELECT count(*) FROM cards WHERE id = $2)`, custom.ID, alpha).Scan(&inLists, &inCatalog)
+	_ = tx.QueryRow(ctx(), `SELECT (SELECT count(*) FROM list_cards WHERE list_id = $1), (SELECT count(*) FROM cards WHERE set_id = $2 AND id = $3)`, custom.ID, ref(alpha).SetID, ref(alpha).CardID).Scan(&inLists, &inCatalog)
 	if inLists != 0 || inCatalog != 1 {
 		t.Errorf("list_cards = %d, cards = %d, want 0 and 1", inLists, inCatalog)
 	}

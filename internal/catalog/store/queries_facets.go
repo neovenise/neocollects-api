@@ -12,20 +12,19 @@ func (q *Queries) Facets(ctx context.Context, v catalog.View) (catalog.Facets, e
 	for _, spec := range []struct {
 		into *[]catalog.FacetValue
 		expr string
-		skip string
 	}{
-		{&f.Rarities, "c.rarity", "c.rarity <> ''"},
-		{&f.Categories, "c.category", "c.category <> ''"},
-		{&f.Types, "unnest(c.types)", "cardinality(c.types) > 0"},
-		{&f.Stages, "c.stage", "c.stage <> ''"},
-		{&f.TrainerTypes, "c.trainer_type", "c.trainer_type <> ''"},
-		{&f.RegulationMarks, "c.regulation_mark", "c.regulation_mark <> ''"},
+		{&f.Rarities, "c.rarity"},
+		{&f.CardTypes, "c.card_type"},
+		{&f.Types, "unnest(c.types)"},
+		{&f.Stages, "c.stage"},
+		{&f.Subtypes, "c.subtype"},
 	} {
 		rows, err := q.db.Query(ctx, `
 			SELECT v, count(*) FROM (
-				SELECT `+spec.expr+` AS v FROM cards c JOIN sets s ON s.id = c.set_id JOIN blocks b ON b.id = s.block_id
-				WHERE NOT b.is_digital AND s.region_code = $1 AND `+spec.skip+`) t
-			GROUP BY v ORDER BY count(*) DESC, v`, v.ListedRegion())
+				SELECT `+spec.expr+` AS v FROM cards c JOIN sets s ON s.id = c.set_id JOIN catalogs k ON k.id = s.catalog_id
+				WHERE k.region_code = $1 AND ($2 = '' OR s.catalog_id = $2)) t
+			WHERE v <> ''
+			GROUP BY v ORDER BY count(*) DESC, v`, v.ListedRegion(), v.Catalog)
 		if err != nil {
 			return catalog.Facets{}, wrap("facets", err)
 		}

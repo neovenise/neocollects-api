@@ -1,69 +1,59 @@
 package api
 
 import (
-	"net/http"
+	"encoding/json"
 
 	"github.com/gin-gonic/gin"
+	"github.com/neovenise/neocollects-api/internal/catalog"
 	"github.com/neovenise/neocollects-api/internal/platform/httpserver"
 )
 
-// Card returns one card with its set and price.
+// Card returns one card: its set, variants, text, people and other prints.
 func (h *Handler) Card(c *gin.Context) {
-	d, err := h.reader.Card(c.Request.Context(), c.Param("cardId"), viewOf(c))
+	d, err := h.reader.Card(c.Request.Context(), catalog.CardKey{SetID: setID(c), ID: c.Param("card")})
 	if err != nil {
 		h.notFoundOr(c, err, "card_not_found")
 		return
 	}
-	out := Card{CardSummary: h.cardSummary(d.CardRow), Set: h.toSet(d.Set), Illustrator: d.Illustrator}
-	if d.PriceCents != nil {
-		out.PriceCents, out.PriceCurrency = d.PriceCents, d.PriceCurrency
-		if d.PriceUpdatedAt != nil {
-
-			utc := d.PriceUpdatedAt.UTC()
-			out.PriceUpdatedAt = &utc
+	out := Card{
+		CardSummary: h.cardSummary(d.CardRow), Set: h.toSet(d.Set), Subtitle: d.Subtitle, EnglishSubtitle: d.EnglishSubtitle,
+		Language: d.Language, Released: d.Released, Credit: d.Credit, DefaultVariant: d.DefaultVariant, HP: d.HP,
+		Types: append([]string{}, d.Types...), Stage: d.Stage, Subtype: d.Subtype, EvolvesFrom: d.EvolvesFrom,
+		Artists: make([]Artist, 0, len(d.Artists)), Species: make([]Species, 0, len(d.Species)),
+		Variants: make([]Variant, 0, len(d.Variants)), Links: make([]CardLink, 0, len(d.Links)),
+	}
+	// The printed text goes out as CardCorpus wrote it.
+	if len(d.Text) > 0 {
+		if err := json.Unmarshal(d.Text, &out.Text); err != nil {
+			h.fail(c, err)
+			return
 		}
-		if d.PriceAvg1Cents != nil || d.PriceAvg7Cents != nil || d.PriceAvg30Cents != nil {
-			out.PriceAverages = &PriceAverages{Day: d.PriceAvg1Cents, Week: d.PriceAvg7Cents, Month: d.PriceAvg30Cents}
+	}
+	for _, a := range d.Artists {
+		out.Artists = append(out.Artists, Artist{ID: a.ID, Name: a.Name})
+	}
+	for _, s := range d.Species {
+		out.Species = append(out.Species, Species{Dex: s.Dex, Name: s.Name, Forms: append([]string{}, s.Forms...)})
+	}
+	for _, v := range d.Variants {
+		out.Variants = append(out.Variants, Variant{ID: v.ID, Name: v.Name, Role: v.Role, Finish: v.Finish, Material: v.Material,
+			Edition: v.Edition, Stamp: v.Stamp, ErrorState: v.ErrorState, SerialCode: v.SerialCode,
+			ImageURL: h.urls.Of(v.ImageKey), ThumbURL: h.urls.Of(v.ThumbKey)})
+	}
+	for _, l := range d.Links {
+		link := CardLink{Kind: l.Kind, SetID: l.SetID, CardID: l.CardID, Catalog: l.Catalog, Differs: append([]string{}, l.Differs...)}
+		if l.Card != nil {
+			other := h.cardSummary(*l.Card)
+			link.Card = &other
+		}
+		out.Links = append(out.Links, link)
+	}
+	// A foil needs both its pictures.
+	if f := d.Foil; f != nil {
+		front, mask := h.urls.Of(f.FrontKey), h.urls.Of(f.MaskKey)
+		if front != nil && mask != nil {
+			out.Foil = &Foil{Look: f.Look, FrontURL: *front, MaskURL: *mask, EtchURL: h.urls.Of(f.EtchKey)}
 		}
 	}
 	httpserver.WriteCachedJSON(c, out, cacheAge)
-}
-
-// Foil returns the foil look and pictures of a card.
-func (h *Handler) Foil(c *gin.Context) {
-	f, err := h.reader.Foil(c.Request.Context(), c.Param("cardId"))
-	if err != nil {
-		h.notFoundOr(c, err, "foil_not_found")
-		return
-	}
-	front, mask, etch, ok := h.urls.Foil(f)
-	if !ok {
-
-		httpserver.WriteProblem(c, http.StatusNotFound, "foil_not_found", "")
-		return
-	}
-	out := Foil{Look: f.Look, FrontURL: front, MaskURL: mask, EtchURL: etch}
-	httpserver.WriteCachedJSON(c, out, cacheAge)
-}
-
-// PriceHistory returns a card's price points over a period.
-func (h *Handler) PriceHistory(c *gin.Context) {
-	from, ok := optionalDate(c, "from")
-	if !ok {
-		return
-	}
-	to, ok := optionalDate(c, "to")
-	if !ok {
-		return
-	}
-	points, err := h.reader.PriceHistory(c.Request.Context(), c.Param("cardId"), from, to)
-	if err != nil {
-		h.notFoundOr(c, err, "card_not_found")
-		return
-	}
-	out := make([]PricePoint, 0, len(points))
-	for _, p := range points {
-		out = append(out, PricePoint{Date: p.Day, Cents: p.Cents})
-	}
-	httpserver.WriteCachedJSON(c, List[PricePoint]{Items: out}, cacheAge)
 }

@@ -66,31 +66,23 @@ func (r *Repository) Add(ctx context.Context, userID string, in NewEntry, idem *
 }
 
 func (r *Repository) add(ctx context.Context, db DB, userID string, in NewEntry) (AddResult, error) {
-
-	var known bool
-	if err := db.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM cards c JOIN sets s ON s.id = c.set_id JOIN blocks b ON b.id = s.block_id
-		               WHERE c.id = $1 AND NOT b.is_digital)`, in.CardID).Scan(&known); err != nil {
-		return AddResult{}, wrap("check card", err)
-	}
-	if !known {
-		return AddResult{}, ErrCardNotFound
+	// Checked first: a foreign key violation would break the transaction.
+	variant, language, err := resolve(ctx, db, in.SetID, in.CardID, in.VariantID, in.Language)
+	if err != nil {
+		return AddResult{}, err
 	}
 
-	var e Entry
 	var created bool
-	err := db.QueryRow(ctx, `
-		INSERT INTO collection_entries AS e (user_id, card_id, condition, language, quantity)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (user_id, card_id, condition, language)
+	e, err := scanEntry(db.QueryRow(ctx, `
+		INSERT INTO collection_entries AS e (user_id, set_id, card_id, variant_id, condition, language, quantity)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (user_id, set_id, card_id, variant_id, condition, language)
 		DO UPDATE SET quantity = e.quantity + EXCLUDED.quantity
 		WHERE e.quantity + EXCLUDED.quantity <= `+fmt.Sprint(MaxQuantity)+`
 		RETURNING `+entryColumns+`, (xmax = 0)`,
-		userID, in.CardID, in.Condition, in.Language, in.Quantity).
-		Scan(&e.ID, &e.CardID, &e.Condition, &e.Language, &e.Quantity, &e.AddedAt, &created)
+		userID, in.SetID, in.CardID, variant, in.Condition, language, in.Quantity), &created)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AddResult{}, ErrQuantityTooLarge
 	}
-	e.AddedAt = e.AddedAt.UTC()
 	return AddResult{Entry: e, Created: created}, wrap("add entry", err)
 }

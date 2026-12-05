@@ -1,33 +1,24 @@
 package collection
 
-import (
-	"context"
+import "context"
 
-	"github.com/neovenise/neocollects-api/internal/catalog/store"
-)
-
-// Summary computes the collection's totals with today's prices.
+// Summary counts copies, distinct cards, and cards per set.
 func (r *Repository) Summary(ctx context.Context, userID string) (Summary, error) {
 	s := Summary{Sets: []SetCount{}}
 
 	err := r.db.QueryRow(ctx, `
-		SELECT COALESCE(SUM(e.quantity), 0),
-		       COUNT(DISTINCT e.card_id),
-		       COALESCE(SUM(e.quantity::bigint * p.cents), 0),
-		       COUNT(DISTINCT e.card_id) FILTER (WHERE p.cents IS NULL)
+		SELECT COALESCE(SUM(e.quantity), 0), COUNT(DISTINCT (e.set_id, e.card_id))
 		FROM collection_entries e
-		JOIN cards c ON c.id = e.card_id
-		LEFT JOIN card_prices p ON p.card_id = c.id AND `+store.PriceIsItsOwnSQL+`
-		WHERE e.user_id = $1`, userID).Scan(&s.TotalQuantity, &s.DistinctCards, &s.ValueCents, &s.UnpricedCards)
+		WHERE e.user_id = $1`, userID).Scan(&s.TotalQuantity, &s.DistinctCards)
 	if err != nil {
 		return Summary{}, wrap("summary totals", err)
 	}
 
 	rows, err := r.db.Query(ctx, `
-		SELECT c.set_id, COUNT(DISTINCT e.card_id)
-		FROM collection_entries e JOIN cards c ON c.id = e.card_id
+		SELECT e.set_id, COUNT(DISTINCT e.card_id)
+		FROM collection_entries e
 		WHERE e.user_id = $1
-		GROUP BY c.set_id ORDER BY c.set_id`, userID)
+		GROUP BY e.set_id ORDER BY e.set_id`, userID)
 	if err != nil {
 		return Summary{}, wrap("summary sets", err)
 	}

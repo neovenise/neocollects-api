@@ -82,7 +82,7 @@ func decodeObject(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	return out
 }
 
-func body(card, condition, language string, quantity int) string {
-	b, _ := json.Marshal(map[string]any{"cardId": card, "condition": condition, "language": language, "quantity": quantity})
+func body(card cardKey, condition, language string, quantity int) string {
+	b, _ := json.Marshal(map[string]any{"setId": card.set, "cardId": card.id, "condition": condition, "language": language, "quantity": quantity})
 	return string(b)
 }

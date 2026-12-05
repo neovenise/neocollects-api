@@ -19,15 +19,15 @@ func TestTheRouteTableIsTheAPIOfDocsAPIMD(t *testing.T) {
 	sort.Strings(got)
 	want := []string{
 		"DELETE /v1/me", "DELETE /v1/me/collection/entries/:entryID", "DELETE /v1/me/lists/:listID",
-		"DELETE /v1/me/lists/:listID/cards/:cardID",
-		"GET /healthz", "GET /v1/blocks", "GET /v1/cards", "GET /v1/cards/:cardId", "GET /v1/cards/:cardId/foil",
-		"GET /v1/cards/:cardId/price-history", "GET /v1/cards/facets", "GET /v1/catalog/snapshot", "GET /v1/me",
+		"DELETE /v1/me/lists/:listID/cards/:catalog/:set/:card",
+		"GET /healthz", "GET /v1/cards", "GET /v1/cards/:catalog/:set/:card", "GET /v1/cards/facets",
+		"GET /v1/catalog/snapshot", "GET /v1/eras", "GET /v1/me",
 		"GET /v1/me/collection/entries", "GET /v1/me/collection/summary", "GET /v1/me/lists", "GET /v1/regions", "GET /v1/sets",
-		"GET /v1/sets/:setId", "GET /v1/sets/:setId/cards",
+		"GET /v1/sets/:catalog/:set", "GET /v1/sets/:catalog/:set/cards", "GET /v1/vocabulary",
 		"PATCH /v1/me/collection/entries/:entryID", "PATCH /v1/me/lists/:listID",
 		"POST /v1/auth/login", "POST /v1/auth/logout", "POST /v1/auth/refresh", "POST /v1/auth/register",
 		"POST /v1/me/collection/entries", "POST /v1/me/lists",
-		"PUT /v1/me/lists/:listID/cards/:cardID", "PUT /v1/me/password",
+		"PUT /v1/me/lists/:listID/cards/:catalog/:set/:card", "PUT /v1/me/password",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("routes:\n%s\n\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

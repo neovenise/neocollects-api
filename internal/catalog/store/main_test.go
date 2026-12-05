@@ -2,15 +2,18 @@ package store
 
 import (
 	"context"
+	_ "embed"
 	"os"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/neovenise/neocollects-api/internal/platform/database"
 )
 
 var testPool *pgxpool.Pool
+
+//go:embed testdata/seed.sql
+var seedSQL string
 
 func TestMain(m *testing.M) {
 	if url := database.TestURL(); url != "" {
@@ -32,7 +35,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func newTx(t *testing.T) (*fixtures, pgx.Tx) {
+// newCatalog opens a transaction holding the small catalog of seed.sql, rolled back after the test.
+func newCatalog(t *testing.T) *Queries {
 	t.Helper()
 	if testPool == nil {
 		t.Skip("no test database: set DATABASE_URL")
@@ -42,5 +46,8 @@ func newTx(t *testing.T) (*fixtures, pgx.Tx) {
 		t.Fatalf("begin: %v", err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
-	return newFixtures(tx), tx
+	if _, err := tx.Exec(context.Background(), seedSQL); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	return NewQueries(tx)
 }

@@ -24,19 +24,29 @@ func (r *Repository) Update(ctx context.Context, userID, entryID string, p Patch
 		return Entry{}, wrap("read entry", err)
 	}
 
-	condition, language, quantity := current.Condition, current.Language, current.Quantity
+	variant, condition, language, quantity := current.VariantID, current.Condition, current.Language, current.Quantity
 	if p.Condition != nil {
 		condition = *p.Condition
-	}
-	if p.Language != nil {
-		language = *p.Language
 	}
 	if p.Quantity != nil {
 		quantity = *p.Quantity
 	}
+	// A new variant or language is checked against the entry's card.
+	if p.VariantID != nil || p.Language != nil {
+		wantVariant, wantLanguage := variant, language
+		if p.VariantID != nil {
+			wantVariant = *p.VariantID
+		}
+		if p.Language != nil {
+			wantLanguage = *p.Language
+		}
+		if variant, language, err = resolve(ctx, tx, current.SetID, current.CardID, wantVariant, wantLanguage); err != nil {
+			return Entry{}, err
+		}
+	}
 
 	var result Entry
-	if condition == current.Condition && language == current.Language {
+	if variant == current.VariantID && condition == current.Condition && language == current.Language {
 		result, err = scanEntry(tx.QueryRow(ctx, `
 			UPDATE collection_entries e SET quantity = $3 WHERE e.id = $1 AND e.user_id = $2 RETURNING `+entryColumns,
 			entryID, userID, quantity))
@@ -48,14 +58,15 @@ func (r *Repository) Update(ctx context.Context, userID, entryID string, p Patch
 		var targetQuantity int
 		err := tx.QueryRow(ctx, `
 			SELECT id::text, quantity FROM collection_entries
-			WHERE user_id = $1 AND card_id = $2 AND condition = $3 AND language = $4 FOR UPDATE`,
-			userID, current.CardID, condition, language).Scan(&targetID, &targetQuantity)
+			WHERE user_id = $1 AND set_id = $2 AND card_id = $3 AND variant_id = $4 AND condition = $5 AND language = $6
+			FOR UPDATE`,
+			userID, current.SetID, current.CardID, variant, condition, language).Scan(&targetID, &targetQuantity)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			result, err = scanEntry(tx.QueryRow(ctx, `
-				UPDATE collection_entries e SET condition = $3, language = $4, quantity = $5
+				UPDATE collection_entries e SET variant_id = $3, condition = $4, language = $5, quantity = $6
 				WHERE e.id = $1 AND e.user_id = $2 RETURNING `+entryColumns,
-				entryID, userID, condition, language, quantity))
+				entryID, userID, variant, condition, language, quantity))
 			if err != nil {
 				return Entry{}, wrap("move entry", err)
 			}

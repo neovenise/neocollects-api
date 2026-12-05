@@ -34,18 +34,24 @@ type DB interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// CardRef names a card: its set, then its id in the set.
+type CardRef struct {
+	SetID  string `json:"setId"`
+	CardID string `json:"cardId"`
+}
+
 type ListCard struct {
-	CardID   string `json:"cardId"`
-	Quantity int    `json:"quantity"`
+	CardRef
+	Quantity int `json:"quantity"`
 }
 
 type List struct {
-	ID             string     `json:"id"`
-	Kind           string     `json:"kind"`
-	Name           string     `json:"name"`
-	CardCount      int        `json:"cardCount"`
-	PreviewCardIDs []string   `json:"previewCardIds"`
-	Cards          []ListCard `json:"cards,omitempty"`
+	ID           string     `json:"id"`
+	Kind         string     `json:"kind"`
+	Name         string     `json:"name"`
+	CardCount    int        `json:"cardCount"`
+	PreviewCards []CardRef  `json:"previewCards"`
+	Cards        []ListCard `json:"cards,omitempty"`
 }
 
 type Repository struct{ db DB }
@@ -65,6 +71,7 @@ func (r *Repository) selectLists(ctx context.Context, withCards bool, where stri
 	rows, err := r.db.Query(ctx, `
 		SELECT l.id::text, l.kind, l.name,
 		       (SELECT count(*) FROM list_cards WHERE list_id = l.id),
+		       (SELECT COALESCE(array_agg(set_id ORDER BY position), '{}') FROM list_cards WHERE list_id = l.id),
 		       (SELECT COALESCE(array_agg(card_id ORDER BY position), '{}') FROM list_cards WHERE list_id = l.id),
 		       (SELECT COALESCE(array_agg(quantity ORDER BY position), '{}') FROM list_cards WHERE list_id = l.id)
 		FROM lists l WHERE `+where+` `+listOrder, args...)
@@ -75,16 +82,19 @@ func (r *Repository) selectLists(ctx context.Context, withCards bool, where stri
 	out := []List{}
 	for rows.Next() {
 		var l List
-		var ids []string
+		var sets, ids []string
 		var quantities []int32
-		if err := rows.Scan(&l.ID, &l.Kind, &l.Name, &l.CardCount, &ids, &quantities); err != nil {
+		if err := rows.Scan(&l.ID, &l.Kind, &l.Name, &l.CardCount, &sets, &ids, &quantities); err != nil {
 			return nil, wrap("scan list", err)
 		}
-		l.PreviewCardIDs = ids[:min(previewSize, len(ids))]
+		l.PreviewCards = make([]CardRef, min(previewSize, len(ids)))
+		for i := range l.PreviewCards {
+			l.PreviewCards[i] = CardRef{SetID: sets[i], CardID: ids[i]}
+		}
 		if withCards {
 			l.Cards = make([]ListCard, len(ids))
 			for i, id := range ids {
-				l.Cards[i] = ListCard{CardID: id, Quantity: int(quantities[i])}
+				l.Cards[i] = ListCard{CardRef: CardRef{SetID: sets[i], CardID: id}, Quantity: int(quantities[i])}
 			}
 		}
 		out = append(out, l)
@@ -164,15 +174,14 @@ func (r *Repository) Delete(ctx context.Context, userID, listID string) error {
 }
 
 // PutCard adds a card to a list.
-func (r *Repository) PutCard(ctx context.Context, userID, listID, cardID string, quantity *int) error {
+func (r *Repository) PutCard(ctx context.Context, userID, listID string, card CardRef, quantity *int) error {
 	if _, err := r.kindOf(ctx, userID, listID); err != nil {
 		return err
 	}
-
+	// Checked first: a foreign key violation would break the transaction.
 	var known bool
-	if err := r.db.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM cards c JOIN sets s ON s.id = c.set_id JOIN blocks b ON b.id = s.block_id
-		               WHERE c.id = $1 AND NOT b.is_digital)`, cardID).Scan(&known); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM cards WHERE set_id = $1 AND id = $2)`,
+		card.SetID, card.CardID).Scan(&known); err != nil {
 		return wrap("check card", err)
 	}
 	if !known {
@@ -180,8 +189,9 @@ func (r *Repository) PutCard(ctx context.Context, userID, listID, cardID string,
 	}
 	var count int
 	var already bool
-	if err := r.db.QueryRow(ctx, `SELECT count(*), COALESCE(bool_or(card_id = $2), false) FROM list_cards WHERE list_id = $1`,
-		listID, cardID).Scan(&count, &already); err != nil {
+	if err := r.db.QueryRow(ctx, `
+		SELECT count(*), COALESCE(bool_or(set_id = $2 AND card_id = $3), false) FROM list_cards WHERE list_id = $1`,
+		listID, card.SetID, card.CardID).Scan(&count, &already); err != nil {
 		return wrap("count list", err)
 	}
 	if !already && count >= MaxCardsPerList {
@@ -195,17 +205,18 @@ func (r *Repository) PutCard(ctx context.Context, userID, listID, cardID string,
 		want = *quantity
 	}
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO list_cards (list_id, card_id, position, quantity)
-		SELECT $1, $2, COALESCE(MAX(position), 0) + 1, $3 FROM list_cards WHERE list_id = $1
-		ON CONFLICT (list_id, card_id) DO UPDATE SET quantity = EXCLUDED.quantity`, listID, cardID, want)
+		INSERT INTO list_cards (list_id, set_id, card_id, position, quantity)
+		SELECT $1, $2, $3, COALESCE(MAX(position), 0) + 1, $4 FROM list_cards WHERE list_id = $1
+		ON CONFLICT (list_id, set_id, card_id) DO UPDATE SET quantity = EXCLUDED.quantity`, listID, card.SetID, card.CardID, want)
 	return wrap("put card", err)
 }
 
 // RemoveCard takes a card out of a list.
-func (r *Repository) RemoveCard(ctx context.Context, userID, listID, cardID string) error {
+func (r *Repository) RemoveCard(ctx context.Context, userID, listID string, card CardRef) error {
 	if _, err := r.kindOf(ctx, userID, listID); err != nil {
 		return err
 	}
-	_, err := r.db.Exec(ctx, `DELETE FROM list_cards WHERE list_id = $1 AND card_id = $2`, listID, cardID)
+	_, err := r.db.Exec(ctx, `DELETE FROM list_cards WHERE list_id = $1 AND set_id = $2 AND card_id = $3`,
+		listID, card.SetID, card.CardID)
 	return wrap("remove card", err)
 }

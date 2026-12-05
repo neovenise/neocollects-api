@@ -34,7 +34,7 @@ func TestAnUnknownCardIsNotFound(t *testing.T) {
 	a := newAPI(t)
 	favorites := a.listOfKind(a.ann, "favorites")["id"].(string)
 
-	for _, card := range []string{"nope-1", digital} {
+	for _, card := range []string{"zzl/one/9", "zzl/nope/1"} {
 		rec := a.call(a.ann, "PUT", "/v1/me/lists/"+favorites+"/cards/"+card, "")
 		if rec.Code != 404 || object(t, rec)["code"] != "card_not_found" {
 			t.Errorf("%s: %d %s, want 404 card_not_found", card, rec.Code, rec.Body.String())

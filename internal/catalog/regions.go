@@ -1,21 +1,20 @@
 package catalog
 
+import "regexp"
+
 // DefaultRegion is listed when a request names none.
 const DefaultRegion = "intl"
 
-// Regions and Languages mirror the rows seeded by the migrations.
-var (
-	Regions   = map[string]bool{"intl": true, "asia": true, "cn": true}
-	Languages = map[string]bool{
-		"FR": true, "EN": true, "DE": true, "ES": true, "IT": true, "PT": true,
-		"JA": true, "KO": true, "ZH-TW": true, "TH": true, "ID": true, "ZH-CN": true,
-	}
-)
+// Regions mirrors the rows seeded by the migration.
+var Regions = map[string]bool{"intl": true, "asia": true, "id": true, "cn": true}
 
-// View chooses the region listed and the language of names.
+// CatalogID is the shape of a CardCorpus catalog id: french, zh-hans.
+var CatalogID = regexp.MustCompile(`^[a-z]+(-[a-z]+)*$`)
+
+// View chooses the region listed, and optionally one of its catalogs.
 type View struct {
-	Region   string // empty: DefaultRegion
-	Language string // empty: each card's reference language
+	Region  string // empty: DefaultRegion
+	Catalog string // empty: every catalog of the region
 }
 
 // ListedRegion returns the region to list.
@@ -24,9 +23,4 @@ func (v View) ListedRegion() string {
 		return DefaultRegion
 	}
 	return v.Region
-}
-
-type RegionRow struct {
-	Code      string
-	Languages []string
 }

@@ -5,152 +5,130 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/neovenise/neocollects-api/internal/catalog"
-	"github.com/neovenise/neocollects-api/internal/platform/httpserver"
 )
 
-type okDB struct{}
-
-func (okDB) Ping(context.Context) error { return nil }
-
 type fakeReader struct {
-	facets    catalog.Facets
-	blocks    []catalog.BlockRow
+	regions   []catalog.RegionRow
+	eras      []catalog.EraRow
 	sets      []catalog.SetRow
-	set       catalog.SetRow
+	set       catalog.SetDetailRow
 	cards     []catalog.CardRow
 	detail    catalog.CardDetailRow
-	foil      catalog.FoilRow
-	points    []catalog.PricePointRow
 	hasMore   bool
+	facets    catalog.Facets
+	words     []catalog.WordRow
 	snapSets  []catalog.SnapshotSet
 	snapCards []catalog.SnapshotCard
 	snapCalls int
-	err       error
 	notFound  bool
 
-	regions    []catalog.RegionRow
 	view       catalog.View
 	setFilter  catalog.SetFilter
 	cardFilter catalog.CardFilter
-	from, to   *string
+	setID      string
+	key        catalog.CardKey
 }
 
 func (f *fakeReader) result() error {
-	if f.err != nil {
-		return f.err
-	}
 	if f.notFound {
 		return catalog.ErrNotFound
 	}
 	return nil
 }
 
-func (f *fakeReader) Regions(context.Context) ([]catalog.RegionRow, error) {
-	return f.regions, f.result()
-}
+func (f *fakeReader) Regions(context.Context) ([]catalog.RegionRow, error) { return f.regions, nil }
 
-func (f *fakeReader) Blocks(_ context.Context, v catalog.View) ([]catalog.BlockRow, error) {
+func (f *fakeReader) Eras(_ context.Context, v catalog.View) ([]catalog.EraRow, error) {
 	f.view = v
-	return f.blocks, f.result()
+	return f.eras, nil
 }
 
-func (f *fakeReader) Sets(_ context.Context, flt catalog.SetFilter) ([]catalog.SetRow, error) {
-	f.setFilter = flt
-	return f.sets, f.result()
+func (f *fakeReader) Sets(_ context.Context, sf catalog.SetFilter) ([]catalog.SetRow, error) {
+	f.setFilter = sf
+	return f.sets, nil
 }
 
-func (f *fakeReader) Set(context.Context, string, catalog.View) (catalog.SetRow, error) {
+func (f *fakeReader) Set(_ context.Context, id string) (catalog.SetDetailRow, error) {
+	f.setID = id
 	return f.set, f.result()
 }
 
-func (f *fakeReader) SetCards(context.Context, string, catalog.View) ([]catalog.CardRow, error) {
+func (f *fakeReader) SetCards(_ context.Context, id string) ([]catalog.CardRow, error) {
+	f.setID = id
 	return f.cards, f.result()
 }
 
-func (f *fakeReader) Card(context.Context, string, catalog.View) (catalog.CardDetailRow, error) {
+func (f *fakeReader) Card(_ context.Context, key catalog.CardKey) (catalog.CardDetailRow, error) {
+	f.key = key
 	return f.detail, f.result()
 }
 
-func (f *fakeReader) Foil(context.Context, string) (catalog.FoilRow, error) {
-	return f.foil, f.result()
+func (f *fakeReader) SearchCards(_ context.Context, cf catalog.CardFilter) ([]catalog.CardRow, bool, error) {
+	f.cardFilter = cf
+	return f.cards, f.hasMore, nil
 }
 
-func (f *fakeReader) PriceHistory(_ context.Context, _ string, from, to *string) ([]catalog.PricePointRow, error) {
-	f.from, f.to = from, to
-	return f.points, f.result()
+func (f *fakeReader) Facets(_ context.Context, v catalog.View) (catalog.Facets, error) {
+	f.view = v
+	return f.facets, nil
 }
+
+func (f *fakeReader) Vocabulary(context.Context) ([]catalog.WordRow, error) { return f.words, nil }
 
 func (f *fakeReader) Snapshot(_ context.Context, v catalog.View) ([]catalog.SnapshotSet, []catalog.SnapshotCard, error) {
 	f.view = v
 	f.snapCalls++
-	return f.snapSets, f.snapCards, f.result()
+	return f.snapSets, f.snapCards, nil
 }
 
-func (f *fakeReader) Facets(context.Context, catalog.View) (catalog.Facets, error) {
-	return f.facets, f.result()
-}
-
-func (f *fakeReader) SearchCards(_ context.Context, flt catalog.CardFilter) ([]catalog.CardRow, bool, error) {
-	f.cardFilter = flt
-	return f.cards, f.hasMore, f.result()
-}
-
-func newHandlerEngine(r Reader, imagesBase string) http.Handler {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return mount(httpserver.New(logger), NewHandler(r, NewImageURLs(imagesBase), logger))
-}
-
-func mount(engine *gin.Engine, h *Handler) *gin.Engine {
-	g := engine.Group("/v1", CheckView)
+// serve routes one request through the catalog's routes, as the app wires them.
+func serve(t *testing.T, reader *fakeReader, method, target string, header ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	h := NewHandler(reader, NewImageURLs("https://img.test"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	r := gin.New()
+	g := r.Group("/v1", CheckView)
 	g.GET("/regions", h.Regions)
-	g.GET("/blocks", h.Blocks)
+	g.GET("/eras", h.Eras)
 	g.GET("/sets", h.Sets)
-	g.GET("/sets/:setId", h.Set)
-	g.GET("/sets/:setId/cards", h.SetCards)
+	g.GET("/sets/:catalog/:set", h.Set)
+	g.GET("/sets/:catalog/:set/cards", h.SetCards)
 	g.GET("/cards", h.SearchCards)
 	g.GET("/cards/facets", h.Facets)
-	g.GET("/cards/:cardId", h.Card)
-	g.GET("/cards/:cardId/foil", h.Foil)
-	g.GET("/cards/:cardId/price-history", h.PriceHistory)
+	g.GET("/cards/:catalog/:set/:card", h.Card)
+	g.GET("/vocabulary", h.Vocabulary)
 	g.GET("/catalog/snapshot", h.Snapshot)
-	return engine
-}
-
-func get(t *testing.T, h http.Handler, target string, headers ...string) *httptest.ResponseRecorder {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, target, nil)
-	for i := 0; i+1 < len(headers); i += 2 {
-		req.Header.Set(headers[i], headers[i+1])
+	req := httptest.NewRequest(method, target, nil)
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	r.ServeHTTP(rec, req)
 	return rec
 }
 
-func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 	t.Helper()
-	var m map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
-		t.Fatalf("body is not JSON: %v\n%s", err, rec.Body.String())
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
 	}
-	return m
+	return v
 }
 
-func expectProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) {
+func problemCode(t *testing.T, rec *httptest.ResponseRecorder, status int) string {
 	t.Helper()
 	if rec.Code != status {
-		t.Fatalf("status = %d, want %d (%s)", rec.Code, status, rec.Body.String())
+		t.Fatalf("status %d, want %d: %s", rec.Code, status, rec.Body.String())
 	}
-	if ct := rec.Header().Get("Content-Type"); ct != "application/problem+json" {
-		t.Errorf("Content-Type = %q", ct)
-	}
-	if got := decode(t, rec)["code"]; got != code {
-		t.Errorf("code = %v, want %s", got, code)
-	}
+	return decode[struct {
+		Code string `json:"code"`
+	}](t, rec).Code
 }
+
+func ptr[T any](v T) *T { return &v }

@@ -22,17 +22,14 @@ var conditions = map[string]bool{
 	"mint": true, "nearMint": true, "excellent": true, "good": true, "lightPlayed": true, "played": true, "poor": true,
 }
 
-// Printed card languages, also listed by the database constraint.
-var languages = map[string]bool{
-	"FR": true, "EN": true, "DE": true, "ES": true, "IT": true, "PT": true,
-	"JA": true, "KO": true, "ZH-TW": true, "ZH-CN": true, "TH": true, "ID": true,
-}
-
 // AddEntryRequest is the body of POST /v1/me/collection/entries.
+// Without variantId or language, the card's own are used.
 type AddEntryRequest struct {
+	SetID     string `json:"setId"`
 	CardID    string `json:"cardId"`
+	VariantID string `json:"variantId,omitempty"`
 	Condition string `json:"condition" enum:"mint,nearMint,excellent,good,lightPlayed,played,poor"`
-	Language  string `json:"language" enum:"FR,EN,DE,ES,IT,PT,JA,KO,ZH-TW,ZH-CN,TH,ID"`
+	Language  string `json:"language,omitempty" description:"a language code of the card's region, from GET /v1/regions"`
 	Quantity  *int   `json:"quantity" minimum:"1" maximum:"9999" default:"1"`
 }
 
@@ -40,7 +37,8 @@ type AddEntryRequest struct {
 type UpdateEntryRequest struct {
 	Quantity  *int    `json:"quantity" minimum:"1" maximum:"9999"`
 	Condition *string `json:"condition" enum:"mint,nearMint,excellent,good,lightPlayed,played,poor"`
-	Language  *string `json:"language" enum:"FR,EN,DE,ES,IT,PT,JA,KO,ZH-TW,ZH-CN,TH,ID"`
+	Language  *string `json:"language" description:"a language code of the card's region, from GET /v1/regions"`
+	VariantID *string `json:"variantId" description:"another variant of the same card"`
 }
 
 // EntryPage is one page of the user's entries.
@@ -68,7 +66,12 @@ func (h *Handler) List(c *gin.Context) {
 	if !ok {
 		return
 	}
-	entries, hasMore, err := h.repo.List(c.Request.Context(), userID(c), c.Query("setId"), limit, offset)
+	filter := EntryFilter{SetID: c.Query("setId"), CardID: c.Query("cardId")}
+	if filter.CardID != "" && filter.SetID == "" {
+		httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_parameter", "cardId needs setId")
+		return
+	}
+	entries, hasMore, err := h.repo.List(c.Request.Context(), userID(c), filter, limit, offset)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -87,15 +90,18 @@ func (h *Handler) Add(c *gin.Context) {
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}
-	in := NewEntry{CardID: strings.TrimSpace(req.CardID), Condition: req.Condition, Language: strings.ToUpper(strings.TrimSpace(req.Language)), Quantity: 1}
+	in := NewEntry{
+		SetID: strings.TrimSpace(req.SetID), CardID: strings.TrimSpace(req.CardID), VariantID: strings.TrimSpace(req.VariantID),
+		Condition: req.Condition, Language: strings.TrimSpace(req.Language), Quantity: 1,
+	}
 	if req.Quantity != nil {
 		in.Quantity = *req.Quantity
 	}
-	if in.CardID == "" {
-		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "unknown_card", "cardId is required")
+	if in.SetID == "" || in.CardID == "" {
+		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "unknown_card", "setId and cardId are required")
 		return
 	}
-	if !validCondition(c, in.Condition) || !validLanguage(c, in.Language) || !validQuantity(c, in.Quantity) {
+	if !validCondition(c, in.Condition) || !validQuantity(c, in.Quantity) {
 		return
 	}
 
@@ -106,7 +112,7 @@ func (h *Handler) Add(c *gin.Context) {
 			return
 		}
 
-		sum := sha256.Sum256([]byte(strings.Join([]string{in.CardID, in.Condition, in.Language, strconv.Itoa(in.Quantity)}, "\x00")))
+		sum := sha256.Sum256([]byte(strings.Join([]string{in.SetID, in.CardID, in.VariantID, in.Condition, in.Language, strconv.Itoa(in.Quantity)}, "\x00")))
 		idem = &Idempotency{Key: key, RequestHash: sum[:]}
 	}
 
@@ -126,7 +132,7 @@ func (h *Handler) Add(c *gin.Context) {
 	c.JSON(status, result.Entry)
 }
 
-// Update changes an entry's quantity, condition or language.
+// Update changes an entry's quantity, condition, language or variant.
 func (h *Handler) Update(c *gin.Context) {
 	entryID := c.Param("entryID")
 	if !httpserver.IsUUID(entryID) {
@@ -137,18 +143,11 @@ func (h *Handler) Update(c *gin.Context) {
 	if !httpserver.ReadJSON(c, &req, maxBody) {
 		return
 	}
-	if req.Quantity == nil && req.Condition == nil && req.Language == nil {
-		httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_body", "give at least one of quantity, condition, language")
+	if req.Quantity == nil && req.Condition == nil && req.Language == nil && req.VariantID == nil {
+		httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_body", "give at least one of quantity, condition, language, variantId")
 		return
 	}
-	patch := Patch{Quantity: req.Quantity, Condition: req.Condition}
-	if req.Language != nil {
-		language := strings.ToUpper(strings.TrimSpace(*req.Language))
-		patch.Language = &language
-		if !validLanguage(c, language) {
-			return
-		}
-	}
+	patch := Patch{Quantity: req.Quantity, Condition: req.Condition, Language: trimmed(req.Language), VariantID: trimmed(req.VariantID)}
 	if req.Quantity != nil && !validQuantity(c, *req.Quantity) {
 		return
 	}
@@ -179,7 +178,7 @@ func (h *Handler) Remove(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// Summary returns the collection's totals at today's prices.
+// Summary returns the collection's totals and per-set counts.
 func (h *Handler) Summary(c *gin.Context) {
 	s, err := h.repo.Summary(c.Request.Context(), userID(c))
 	if err != nil {
@@ -200,12 +199,12 @@ func validCondition(c *gin.Context, s string) bool {
 	return true
 }
 
-func validLanguage(c *gin.Context, s string) bool {
-	if !languages[s] {
-		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_language", "language must be FR, EN, DE, ES, IT, PT, JA, KO, ZH-TW, ZH-CN, TH or ID")
-		return false
+func trimmed(s *string) *string {
+	if s == nil {
+		return nil
 	}
-	return true
+	t := strings.TrimSpace(*s)
+	return &t
 }
 
 func validQuantity(c *gin.Context, n int) bool {
@@ -231,7 +230,11 @@ func validKey(s string) bool {
 func (h *Handler) fail(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrCardNotFound):
-		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "unknown_card", "no card has this id")
+		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "unknown_card", "no card has this setId and cardId")
+	case errors.Is(err, ErrVariantNotFound):
+		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "unknown_variant", "the card has no variant with this id")
+	case errors.Is(err, ErrLanguageNotInRegion):
+		httpserver.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_language", "language must be one of the card's region, see GET /v1/regions")
 	case errors.Is(err, ErrEntryNotFound):
 		httpserver.WriteProblem(c, http.StatusNotFound, "entry_not_found", "")
 	case errors.Is(err, ErrQuantityTooLarge):

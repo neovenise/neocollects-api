@@ -97,8 +97,8 @@ func problems(statuses ...int) option.OperationOption {
 // Parameters are read by hand in the handlers: these types only describe them.
 
 type viewQuery struct {
-	Region string `query:"region" enum:"intl,asia,cn" description:"Print region. International when omitted."`
-	Lang   string `query:"lang" description:"Language code listed by /v1/regions."`
+	Region  string `query:"region" enum:"intl,asia,id,cn" description:"Print region. International when omitted."`
+	Catalog string `query:"catalog" description:"One catalog of the region, listed by /v1/regions: french, english."`
 }
 
 type pageQuery struct {
@@ -108,18 +108,21 @@ type pageQuery struct {
 
 type setsQuery struct {
 	viewQuery
-	BlockID       string `query:"blockId"`
-	OfficialCount int    `query:"officialCount" minimum:"0"`
+	EraID string `query:"eraId"`
+}
+
+type setPath struct {
+	Catalog string `uri:"catalog" required:"true" description:"french"`
+	Set     string `uri:"set" required:"true" description:"surging-sparks"`
 }
 
 type setRequest struct {
-	viewQuery
-	SetID string `uri:"setId" required:"true"`
+	setPath
 }
 
 type cardRequest struct {
-	viewQuery
-	CardID string `uri:"cardId" required:"true"`
+	setPath
+	Card string `uri:"card" required:"true" description:"Card id in its set: 001"`
 }
 
 type snapshotRequest struct {
@@ -127,35 +130,34 @@ type snapshotRequest struct {
 	IfNoneMatch string `header:"If-None-Match"`
 }
 
-type priceHistoryRequest struct {
-	viewQuery
-	CardID string `uri:"cardId" required:"true"`
-	From   string `query:"from" format:"date"`
-	To     string `query:"to" format:"date"`
-}
-
 type searchQuery struct {
 	viewQuery
 	pageQuery
-	Name            string   `query:"name" maxLength:"100" description:"Part of the name."`
-	ExactName       string   `query:"exactName" maxLength:"100"`
-	Query           string   `query:"q" maxLength:"100"`
-	Illustrator     string   `query:"illustrator" maxLength:"100"`
-	Number          int      `query:"number" minimum:"0"`
-	SetSize         int      `query:"setSize" minimum:"0"`
-	IDs             string   `query:"ids" description:"Comma-separated card ids, at most 100."`
-	SetIDs          []string `query:"setId"`
-	Rarities        []string `query:"rarity"`
-	Categories      []string `query:"category"`
-	Types           []string `query:"type"`
-	Stages          []string `query:"stage"`
-	TrainerTypes    []string `query:"trainerType"`
-	RegulationMarks []string `query:"regulationMark"`
+	Name        string   `query:"name" maxLength:"100" description:"Start of a word of the name or of the English name."`
+	ExactName   string   `query:"exactName" maxLength:"100"`
+	Query       string   `query:"q" maxLength:"100"`
+	Artist      string   `query:"artist" maxLength:"100" description:"Artist id or name."`
+	Number      int      `query:"number" minimum:"0"`
+	SetSize     int      `query:"setSize" minimum:"0" description:"Printed total, the number after the slash."`
+	PrintedCode string   `query:"printedCode" maxLength:"100" description:"The set code printed on the card: SSP FR."`
+	Species     int      `query:"species" minimum:"0" description:"National Pokédex number."`
+	IDs         string   `query:"ids" description:"Comma-separated card keys like french/surging-sparks/001, at most 100."`
+	SetIDs      []string `query:"setId"`
+	Rarities    []string `query:"rarity"`
+	CardTypes   []string `query:"cardType"`
+	Types       []string `query:"type"`
+	Stages      []string `query:"stage"`
+	Subtypes    []string `query:"subtype"`
+}
+
+type vocabularyQuery struct {
+	Kinds []string `query:"kind" description:"Only these kinds: rarity, finish, stamp…"`
 }
 
 type entriesQuery struct {
 	pageQuery
-	SetID string `query:"setId" description:"Only the entries of this set."`
+	SetID  string `query:"setId" description:"Only the entries of this set: french/surging-sparks."`
+	CardID string `query:"cardId" description:"Only the entries of this card of setId."`
 }
 
 type entryRequest struct {
@@ -176,5 +178,5 @@ type listRequest struct {
 
 type listCardRequest struct {
 	listRequest
-	CardID string `uri:"cardID" required:"true"`
+	cardRequest
 }

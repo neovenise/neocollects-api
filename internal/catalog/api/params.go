@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/neovenise/neocollects-api/internal/catalog"
 	"github.com/neovenise/neocollects-api/internal/platform/httpserver"
 )
 
@@ -30,18 +30,6 @@ func optionalInt(c *gin.Context, name string) (*int, bool) {
 	return &n, true
 }
 
-func optionalDate(c *gin.Context, name string) (*string, bool) {
-	raw := c.Query(name)
-	if raw == "" {
-		return nil, true
-	}
-	if _, err := time.Parse(time.DateOnly, raw); err != nil {
-		httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_parameter", name+" must be a date like 2026-11-15")
-		return nil, false
-	}
-	return &raw, true
-}
-
 func valuesParam(c *gin.Context, name string) ([]string, bool) {
 	values := c.QueryArray(name)
 	if len(values) > maxFilterValues {
@@ -57,25 +45,39 @@ func valuesParam(c *gin.Context, name string) ([]string, bool) {
 	return values, true
 }
 
-func idList(c *gin.Context) ([]string, bool) {
+// cardKeys reads ids: comma-separated "french/surging-sparks/001".
+func cardKeys(c *gin.Context) ([]catalog.CardKey, bool) {
 	raw := c.Query("ids")
 	if raw == "" {
 		return nil, true
 	}
-	var ids []string
+	var keys []catalog.CardKey
 	for _, id := range strings.Split(raw, ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			ids = append(ids, id)
+		if id = strings.TrimSpace(id); id == "" {
+			continue
 		}
+		set, card, ok := cutLast(id, "/")
+		if !ok || !strings.Contains(set, "/") || card == "" {
+			httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_parameter", "ids must be like french/surging-sparks/001")
+			return nil, false
+		}
+		keys = append(keys, catalog.CardKey{SetID: set, ID: card})
 	}
-	if len(ids) > maxIDs {
+	if len(keys) > maxIDs {
 		httpserver.WriteProblem(c, http.StatusBadRequest, "too_many_ids", "at most "+strconv.Itoa(maxIDs)+" ids")
 		return nil, false
 	}
-	if len(ids) == 0 {
-
+	if len(keys) == 0 {
 		httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_parameter", "ids is empty")
 		return nil, false
 	}
-	return ids, true
+	return keys, true
+}
+
+func cutLast(s, sep string) (before, after string, found bool) {
+	i := strings.LastIndex(s, sep)
+	if i < 0 {
+		return s, "", false
+	}
+	return s[:i], s[i+len(sep):], true
 }

@@ -20,18 +20,20 @@ import (
 const snapshotTTL = 10 * time.Minute
 
 type SnapshotSet struct {
-	ID            string `json:"id"`
-	Code          string `json:"code"`
-	Name          string `json:"name"`
-	BlockName     string `json:"blockName"`
-	OfficialCount int    `json:"officialCount"`
-	TotalCount    int    `json:"totalCount"`
+	ID           string `json:"id"`
+	Catalog      string `json:"catalog"`
+	Code         string `json:"code,omitempty"`
+	PrintedCode  string `json:"printedCode,omitempty"`
+	Name         string `json:"name"`
+	EraName      string `json:"eraName,omitempty"`
+	PrintedTotal *int   `json:"printedTotal,omitempty"`
+	CardCount    int    `json:"cardCount"`
 }
 
 type Snapshot struct {
 	Sets     []SnapshotSet `json:"sets"`
 	Rarities []string      `json:"rarities"`
-	Cards    [][5]any      `json:"cards" description:"One array per card: [id, index into sets, localId, name, index into rarities]."`
+	Cards    [][6]any      `json:"cards" description:"One array per card: [index into sets, id, number, name, englishName (empty when the same), index into rarities]."`
 }
 
 type builtSnapshot struct {
@@ -40,19 +42,19 @@ type builtSnapshot struct {
 	builtAt        time.Time
 }
 
-// One snapshot per region and language asked for.
+// One snapshot per region and catalog asked for.
 type snapshotCache struct {
 	mu    sync.Mutex
 	built map[catalog.View]*builtSnapshot
 }
 
 func buildSnapshot(sets []catalog.SnapshotSet, cards []catalog.SnapshotCard, now time.Time) (*builtSnapshot, error) {
-	out := Snapshot{Sets: make([]SnapshotSet, 0, len(sets)), Rarities: []string{}, Cards: make([][5]any, 0, len(cards))}
+	out := Snapshot{Sets: make([]SnapshotSet, 0, len(sets)), Rarities: []string{}, Cards: make([][6]any, 0, len(cards))}
 	setIndex := make(map[string]int, len(sets))
 	for i, s := range sets {
 		setIndex[s.ID] = i
-		out.Sets = append(out.Sets, SnapshotSet{ID: s.ID, Code: s.Code, Name: s.Name, BlockName: s.BlockName,
-			OfficialCount: s.OfficialCount, TotalCount: s.TotalCount})
+		out.Sets = append(out.Sets, SnapshotSet{ID: s.ID, Catalog: s.Catalog, Code: s.Code, PrintedCode: s.PrintedCode,
+			Name: s.Name, EraName: s.EraName, PrintedTotal: s.PrintedTotal, CardCount: s.CardCount})
 	}
 	rarityIndex := map[string]int{}
 	for _, c := range cards {
@@ -66,7 +68,7 @@ func buildSnapshot(sets []catalog.SnapshotSet, cards []catalog.SnapshotCard, now
 			rarityIndex[c.Rarity] = r
 			out.Rarities = append(out.Rarities, c.Rarity)
 		}
-		out.Cards = append(out.Cards, [5]any{c.ID, idx, c.LocalID, c.Name, r})
+		out.Cards = append(out.Cards, [6]any{idx, c.ID, c.Number, c.Name, c.EnglishName, r})
 	}
 
 	plain, err := json.Marshal(out)
@@ -85,7 +87,7 @@ func buildSnapshot(sets []catalog.SnapshotSet, cards []catalog.SnapshotCard, now
 	return &builtSnapshot{plain: plain, gzipped: zipped.Bytes(), etag: `"` + hex.EncodeToString(sum[:16]) + `"`, builtAt: now}, nil
 }
 
-// Snapshot returns a region's sets and cards for offline use.
+// Snapshot returns a region's sets and cards for offline search and the scanner.
 func (h *Handler) Snapshot(c *gin.Context) {
 	built, err := h.currentSnapshot(c)
 	if err != nil {

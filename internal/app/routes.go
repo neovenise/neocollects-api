@@ -36,27 +36,28 @@ func Routes(r ginopenapi.Router, h Handlers) {
 	catalogRoutes := v1.Group("", catalogapi.CheckView).With(option.GroupTags("catalog"))
 	catalogRoutes.GET("/regions", h.Catalog.Regions).With(
 		option.OperationID("listRegions"), option.Summary("List regions"),
-		option.Description("Print regions and their languages."),
+		option.Description("Print regions and the CardCorpus catalogs of each."),
 		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.Region])), problems(http.StatusInternalServerError),
 	)
-	catalogRoutes.GET("/blocks", h.Catalog.Blocks).With(
-		option.OperationID("listBlocks"), option.Summary("List blocks"),
-		option.Description("Blocks of a region, newest first."),
+	catalogRoutes.GET("/eras", h.Catalog.Eras).With(
+		option.OperationID("listEras"), option.Summary("List eras"),
+		option.Description("Eras of a region, catalog by catalog, newest first."),
 		option.Request(new(viewQuery)),
-		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.Block])), problems(http.StatusBadRequest, http.StatusInternalServerError),
+		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.Era])), problems(http.StatusBadRequest, http.StatusInternalServerError),
 	)
 	catalogRoutes.GET("/sets", h.Catalog.Sets).With(
 		option.OperationID("listSets"), option.Summary("List sets"),
-		option.Description("Every set, optionally of one block."),
+		option.Description("Sets of a region, catalog by catalog, newest first."),
 		option.Request(new(setsQuery)),
 		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.Set])), problems(http.StatusBadRequest, http.StatusInternalServerError),
 	)
-	catalogRoutes.GET("/sets/:setId", h.Catalog.Set).With(
+	catalogRoutes.GET("/sets/:catalog/:set", h.Catalog.Set).With(
 		option.OperationID("getSet"), option.Summary("Get a set"),
+		option.Description("One set and its links to other sets."),
 		option.Request(new(setRequest)),
-		option.Response(http.StatusOK, new(catalogapi.Set)), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
+		option.Response(http.StatusOK, new(catalogapi.SetDetail)), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
 	)
-	catalogRoutes.GET("/sets/:setId/cards", h.Catalog.SetCards).With(
+	catalogRoutes.GET("/sets/:catalog/:set/cards", h.Catalog.SetCards).With(
 		option.OperationID("listSetCards"), option.Summary("List set cards"),
 		option.Description("Cards of a set, in printed order."),
 		option.Request(new(setRequest)),
@@ -74,27 +75,21 @@ func Routes(r ginopenapi.Router, h Handlers) {
 		option.Request(new(viewQuery)),
 		option.Response(http.StatusOK, new(catalog.Facets)), problems(http.StatusBadRequest, http.StatusInternalServerError),
 	)
-	catalogRoutes.GET("/cards/:cardId", h.Catalog.Card).With(
+	catalogRoutes.GET("/cards/:catalog/:set/:card", h.Catalog.Card).With(
 		option.OperationID("getCard"), option.Summary("Get a card"),
-		option.Description("One card with its set and price."),
+		option.Description("One card: its set, variants, printed text, people, other prints and foil."),
 		option.Request(new(cardRequest)),
 		option.Response(http.StatusOK, new(catalogapi.Card)), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
 	)
-	catalogRoutes.GET("/cards/:cardId/foil", h.Catalog.Foil).With(
-		option.OperationID("getCardFoil"), option.Summary("Get card foil"),
-		option.Description("Foil look and pictures of a card."),
-		option.Request(new(cardRequest)),
-		option.Response(http.StatusOK, new(catalogapi.Foil)), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
-	)
-	catalogRoutes.GET("/cards/:cardId/price-history", h.Catalog.PriceHistory).With(
-		option.OperationID("getCardPriceHistory"), option.Summary("Get price history"),
-		option.Description("A card's price points over a period."),
-		option.Request(new(priceHistoryRequest)),
-		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.PricePoint])), problems(http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError),
+	catalogRoutes.GET("/vocabulary", h.Catalog.Vocabulary).With(
+		option.OperationID("listVocabulary"), option.Summary("List vocabulary"),
+		option.Description("CardCorpus's words: English labels, rarity tiers and ranks."),
+		option.Request(new(vocabularyQuery)),
+		option.Response(http.StatusOK, new(catalogapi.List[catalogapi.Word])), problems(http.StatusInternalServerError),
 	)
 	catalogRoutes.GET("/catalog/snapshot", h.Catalog.Snapshot).With(
 		option.OperationID("getCatalogSnapshot"), option.Summary("Get catalog snapshot"),
-		option.Description("A region's sets and cards for offline use. Compact and gzip-friendly. Answers 304 when If-None-Match is current."),
+		option.Description("A region's sets and cards for offline search and the scanner. Compact and gzip-friendly. Answers 304 when If-None-Match is current."),
 		option.Request(new(snapshotRequest)),
 		option.Response(http.StatusOK, new(catalogapi.Snapshot)), option.Response(http.StatusNotModified, nil),
 		problems(http.StatusBadRequest, http.StatusInternalServerError),
@@ -159,14 +154,14 @@ func Routes(r ginopenapi.Router, h Handlers) {
 	)
 	me.POST("/collection/entries", h.Collection.Add).With(
 		option.OperationID("addCollectionEntry"), option.Summary("Add an entry"), option.Tags("collection"),
-		option.Description("Add copies of a card, merging with an identical entry. Answers 201 for a new entry and 200 when merged or replayed. Send an Idempotency-Key to make a retry safe."),
+		option.Description("Add copies of one variant of a card, in one condition and in a language of its region (by default the card's own variant and language), merging with an identical entry. Answers 201 for a new entry and 200 when merged or replayed. Send an Idempotency-Key to make a retry safe."),
 		option.Request(new(idempotencyHeader)), option.Request(new(collection.AddEntryRequest), option.ContentRequired()),
 		option.Response(http.StatusCreated, new(collection.Entry)), option.Response(http.StatusOK, new(collection.Entry)),
 		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusUnprocessableEntity, http.StatusInternalServerError),
 	)
 	me.PATCH("/collection/entries/:entryID", h.Collection.Update).With(
 		option.OperationID("updateCollectionEntry"), option.Summary("Update an entry"), option.Tags("collection"),
-		option.Description("Change an entry's quantity, condition or language."),
+		option.Description("Change an entry's quantity, condition, language or variant, merging with an identical entry: the answer then has another id."),
 		option.Request(new(entryRequest)), option.Request(new(collection.UpdateEntryRequest), option.ContentRequired()),
 		option.Response(http.StatusOK, new(collection.Entry)),
 		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError),
@@ -179,7 +174,7 @@ func Routes(r ginopenapi.Router, h Handlers) {
 	)
 	me.GET("/collection/summary", h.Collection.Summary).With(
 		option.OperationID("getCollectionSummary"), option.Summary("Get summary"), option.Tags("collection"),
-		option.Description("The collection's totals at today's prices."),
+		option.Description("The number of copies, of distinct cards, and of cards owned per set."),
 		option.Response(http.StatusOK, new(collection.Summary)), problems(http.StatusUnauthorized, http.StatusInternalServerError),
 	)
 
@@ -207,14 +202,14 @@ func Routes(r ginopenapi.Router, h Handlers) {
 		option.Response(http.StatusNoContent, nil),
 		problems(http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError),
 	)
-	me.PUT("/lists/:listID/cards/:cardID", h.Lists.PutCard).With(
+	me.PUT("/lists/:listID/cards/:catalog/:set/:card", h.Lists.PutCard).With(
 		option.OperationID("putListCard"), option.Summary("Put a card in a list"), option.Tags("lists"),
 		option.Description("Without a body, adds the card and leaves an existing quantity alone. With a quantity, sets it."),
 		option.Request(new(listCardRequest)), option.Request(new(lists.PutCardRequest)),
 		option.Response(http.StatusNoContent, nil),
 		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError),
 	)
-	me.DELETE("/lists/:listID/cards/:cardID", h.Lists.RemoveCard).With(
+	me.DELETE("/lists/:listID/cards/:catalog/:set/:card", h.Lists.RemoveCard).With(
 		option.OperationID("removeListCard"), option.Summary("Remove a card from a list"), option.Tags("lists"),
 		option.Request(new(listCardRequest)),
 		option.Response(http.StatusNoContent, nil),

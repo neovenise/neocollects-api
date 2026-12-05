@@ -11,29 +11,33 @@ import (
 
 // SearchCards returns a page of cards matching the filters.
 func (h *Handler) SearchCards(c *gin.Context) {
-	filter := catalog.CardFilter{View: viewOf(c), Name: c.Query("name"), ExactName: c.Query("exactName"), Query: c.Query("q"), Illustrator: strings.TrimSpace(c.Query("illustrator"))}
+	filter := catalog.CardFilter{View: viewOf(c), Name: c.Query("name"), ExactName: c.Query("exactName"), Query: c.Query("q"),
+		Artist: strings.TrimSpace(c.Query("artist")), PrintedCode: strings.TrimSpace(c.Query("printedCode"))}
+	for _, text := range []string{filter.Name, filter.ExactName, filter.Query, filter.Artist, filter.PrintedCode} {
+		if len(text) > maxTextParam {
+			httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_parameter", "a text parameter is too long")
+			return
+		}
+	}
 
 	var ok bool
-	if filter.Number, ok = optionalInt(c, "number"); !ok {
+	for _, n := range []struct {
+		name string
+		into **int
+	}{{"number", &filter.Number}, {"setSize", &filter.SetSize}, {"species", &filter.Species}} {
+		if *n.into, ok = optionalInt(c, n.name); !ok {
+			return
+		}
+	}
+	if filter.Keys, ok = cardKeys(c); !ok {
 		return
 	}
-	if filter.SetSize, ok = optionalInt(c, "setSize"); !ok {
-		return
-	}
-	if filter.IDs, ok = idList(c); !ok {
-		return
-	}
-	if len(filter.Name) > maxTextParam || len(filter.ExactName) > maxTextParam || len(filter.Query) > maxTextParam || len(filter.Illustrator) > maxTextParam {
-		httpserver.WriteProblem(c, http.StatusBadRequest, "invalid_parameter", "name is too long")
-		return
-	}
-
 	for _, f := range []struct {
 		name string
 		into *[]string
 	}{
-		{"setId", &filter.SetIDs}, {"rarity", &filter.Rarities}, {"category", &filter.Categories}, {"type", &filter.Types},
-		{"stage", &filter.Stages}, {"trainerType", &filter.TrainerTypes}, {"regulationMark", &filter.RegulationMarks},
+		{"setId", &filter.SetIDs}, {"rarity", &filter.Rarities}, {"cardType", &filter.CardTypes}, {"type", &filter.Types},
+		{"stage", &filter.Stages}, {"subtype", &filter.Subtypes},
 	} {
 		if *f.into, ok = valuesParam(c, f.name); !ok {
 			return
@@ -59,7 +63,7 @@ func (h *Handler) SearchCards(c *gin.Context) {
 	httpserver.WriteCachedJSON(c, page, cacheAge)
 }
 
-// Facets counts the matching cards by filter value.
+// Facets counts the region's cards by filter value.
 func (h *Handler) Facets(c *gin.Context) {
 	facets, err := h.reader.Facets(c.Request.Context(), viewOf(c))
 	if err != nil {
