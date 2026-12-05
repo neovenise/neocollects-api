@@ -31,10 +31,23 @@ func TestRegionsListTheirCatalogsInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(regions) != 3 || regions[0].Code != "intl" || len(regions[0].Catalogs) != 2 ||
-		regions[0].Catalogs[0].ID != "french" || regions[0].Catalogs[0].Short != "FR" || len(regions[2].Catalogs) != 0 ||
-		strings.Join(regions[0].Languages, ",") != "de,it" || strings.Join(regions[1].Languages, ",") != "ko" || regions[2].Languages == nil {
+	codes := make([]string, len(regions))
+	for i, r := range regions {
+		codes[i] = r.Code
+	}
+	// Every region of the migration, in its order: Indonesia is its own region since 3 December 2026.
+	if strings.Join(codes, ",") != "intl,asia,id,cn" {
+		t.Fatalf("regions %v", codes)
+	}
+	if len(regions[0].Catalogs) != 2 || regions[0].Catalogs[0].ID != "french" || regions[0].Catalogs[0].Short != "FR" ||
+		strings.Join(regions[0].Languages, ",") != "de,it" || strings.Join(regions[1].Languages, ",") != "ko" {
 		t.Fatalf("got %+v", regions)
+	}
+	// A region the seed gives nothing: no catalog, and an empty list of languages, not null.
+	for _, r := range regions[2:] {
+		if len(r.Catalogs) != 0 || r.Languages == nil {
+			t.Fatalf("empty region %+v", r)
+		}
 	}
 }
 
