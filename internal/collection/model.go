@@ -35,6 +35,12 @@ type Entry struct {
 	AddedAt   time.Time `json:"addedAt"`
 }
 
+// RankedCard names a card of an order, whatever its variants.
+type RankedCard struct {
+	SetID  string `json:"setId"`
+	CardID string `json:"cardId"`
+}
+
 // NewEntry is a copy to add; an empty variant or language takes the card's.
 type NewEntry struct {
 	SetID     string

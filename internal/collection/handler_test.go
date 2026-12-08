@@ -11,6 +11,7 @@ func TestEveryRouteNeedsAnAccount(t *testing.T) {
 		{"GET", "/v1/me/collection/entries"}, {"POST", "/v1/me/collection/entries"},
 		{"PATCH", "/v1/me/collection/entries/3f2b8c1e-0000-4000-8000-000000000000"},
 		{"DELETE", "/v1/me/collection/entries/3f2b8c1e-0000-4000-8000-000000000000"}, {"GET", "/v1/me/collection/summary"},
+		{"GET", "/v1/me/collection/ranking"}, {"PUT", "/v1/me/collection/ranking"},
 	}
 	for _, r := range routes {
 		rec := a.call("", r[0], r[1], `{}`)

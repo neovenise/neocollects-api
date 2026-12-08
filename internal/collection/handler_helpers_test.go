@@ -46,6 +46,8 @@ func newAPI(t *testing.T) *api {
 	me.PATCH("/entries/:entryID", h.Update)
 	me.DELETE("/entries/:entryID", h.Remove)
 	me.GET("/summary", h.Summary)
+	me.GET("/ranking", h.Ranking)
+	me.PUT("/ranking", h.SetRanking)
 	a := &api{t: t, tx: tx, h: engine}
 	ann, err := accounts.Register(context.Background(), "10.0.0.1", "ann-http", "a long enough password", "invite")
 	if err != nil {

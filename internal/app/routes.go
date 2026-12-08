@@ -178,6 +178,19 @@ func Routes(r ginopenapi.Router, h Handlers) {
 		option.Response(http.StatusOK, new(collection.Summary)), problems(http.StatusUnauthorized, http.StatusInternalServerError),
 	)
 
+	me.GET("/collection/ranking", h.Collection.Ranking).With(
+		option.OperationID("getCollectionRanking"), option.Summary("Get my card order"), option.Tags("collection"),
+		option.Description("The cards the user put in order."),
+		option.Response(http.StatusOK, new(collection.Ranking)), problems(http.StatusUnauthorized, http.StatusInternalServerError),
+	)
+	me.PUT("/collection/ranking", h.Collection.SetRanking).With(
+		option.OperationID("setCollectionRanking"), option.Summary("Set my card order"), option.Tags("collection"),
+		option.Description("Replace the whole order."),
+		option.Request(new(collection.Ranking), option.ContentRequired()),
+		option.Response(http.StatusNoContent, nil),
+		problems(http.StatusBadRequest, http.StatusUnauthorized, http.StatusUnprocessableEntity, http.StatusInternalServerError),
+	)
+
 	me.GET("/lists", h.Lists.List).With(
 		option.OperationID("listLists"), option.Summary("List lists"), option.Tags("lists"),
 		option.Description("The user's lists."),

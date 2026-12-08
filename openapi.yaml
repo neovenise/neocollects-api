@@ -812,6 +812,75 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
         - bearerAuth: []
+  /v1/me/collection/ranking:
+    get:
+      tags:
+        - collection
+      summary: Get my card order
+      description: The cards the user put in order, first one first.
+      operationId: getCollectionRanking
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ranking'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
+    put:
+      tags:
+        - collection
+      summary: Set my card order
+      description: Replace the whole order; an empty list clears it.
+      operationId: setCollectionRanking
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Ranking'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+        - bearerAuth: []
   /v1/me/collection/summary:
     get:
       tags:
@@ -1999,6 +2068,27 @@ components:
           format: int32
           maximum: 99.0
           minimum: 1.0
+    RankedCard:
+      type: object
+      required:
+        - setId
+        - cardId
+      properties:
+        cardId:
+          type: string
+        setId:
+          type: string
+    Ranking:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          description: the ordered cards, first one first
+          type: array
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/RankedCard'
     RefreshTokenRequest:
       type: object
       required:
